@@ -179,7 +179,7 @@
             <i class="fa-solid fa-clipboard-list w-5 text-gray-400"></i><span id="nav-proc-label" class="font-medium text-sm">Procurement Encoding</span>
           </button>
           <button data-page="network" data-roles="secretariat member admin" class="nav-btn w-full flex items-center gap-3 px-4 py-3 text-gray-600 rounded-lg hover:bg-gray-50 cursor-pointer transition text-left">
-            <i class="fa-solid fa-circle-nodes w-5 text-gray-400"></i><span class="font-medium text-sm">Supplier Network</span>
+            <i class="fa-solid fa-circle-nodes w-5 text-gray-400"></i><span class="font-medium text-sm">Knowledge Graph</span>
           </button>
           <button data-page="public" data-roles="secretariat member admin public" class="nav-btn w-full flex items-center gap-3 px-4 py-3 text-gray-600 rounded-lg hover:bg-gray-50 cursor-pointer transition text-left">
             <i class="fa-solid fa-eye w-5 text-gray-400"></i><span class="font-medium text-sm">Public View Portal</span>
@@ -195,10 +195,8 @@
             <i class="fa-solid fa-user-gear w-5 text-amber-600"></i><span class="font-bold text-sm text-amber-800">System Admin</span>
           </button>
         </nav>
-        <div class="p-4 border-t border-gray-100 text-[11px] text-gray-400 font-mono">
-          <div class="text-gray-500">BAC Knowledge Graph</div>
-          <div class="text-[10px] mt-0.5">v1.4.0 &bull; RA 9184 / RA 12009 schema</div>
-        </div>
+        <!-- Who is signed in + how many records wait for this user's role (renderSidebarStatus) -->
+        <div id="sidebar-status" class="p-4 border-t border-gray-100 text-[11px] text-gray-500"></div>
       </aside>
 
       <!-- Main Workspace -->
@@ -209,16 +207,10 @@
           <div class="flex flex-col md:flex-row justify-between items-start md:items-center border-b border-gray-200 pb-4 gap-3">
             <div class="min-w-0">
               <h2 class="text-xl sm:text-2xl font-bold tracking-tight text-gray-900">Procurement Monitoring Overview</h2>
-              <p class="text-xs text-gray-500">Operational status, statutory compliance health and knowledge-graph traceability for the City BAC.</p>
             </div>
-            <span class="text-xs bg-white border border-gray-200 px-3 py-1.5 rounded-lg text-gray-600 shadow-sm flex items-center gap-2 whitespace-nowrap">
-              <i class="fa-solid fa-calendar-days text-[#A60E0D]"></i><span id="dash-fy">Loading figures...</span>
-            </span>
-          </div>
-
-          <div id="dash-status" class="text-[11px] text-gray-500 bg-gray-50 border border-gray-200 rounded-lg px-3 py-2 flex items-start gap-2">
-            <i class="fa-solid fa-database mt-0.5 shrink-0 text-[#A60E0D]"></i>
-            <span>Figures are computed from the City procurement records in the database (sample and encoded records; PhilGEPS reference data of other agencies is not counted). Sign in to load them.</span>
+            <button type="button" onclick="window.workspaceManager.loadDashboard()" title="Reload the figures" class="text-xs bg-white border border-gray-200 hover:bg-gray-50 px-3 py-1.5 rounded-lg text-gray-600 shadow-sm flex items-center gap-2 whitespace-nowrap cursor-pointer">
+              <i class="fa-solid fa-calendar-days text-[#A60E0D]"></i><span id="dash-fy">Loading figures...</span><i class="fa-solid fa-rotate-right text-gray-400"></i>
+            </button>
           </div>
 
           <!-- KPI Cards (computed: GET /api/dashboard) -->
@@ -258,22 +250,6 @@
                 <p class="text-[10px] text-gray-400 mb-3">Value of Notices of Award by award date.</p>
                 <div id="dash-monthly"></div>
               </div>
-
-              <!-- Knowledge graph snapshot -->
-              <div class="bg-white border border-gray-200 p-5 rounded-xl shadow-sm">
-                <div class="flex flex-wrap justify-between items-center gap-2 mb-4">
-                  <h3 class="text-xs font-bold uppercase tracking-wider text-gray-700">
-                    <i class="fa-solid fa-circle-nodes mr-2 text-[#A60E0D]"></i>Knowledge Graph Snapshot
-                  </h3>
-                  <button type="button" onclick="window.workspaceManager.switchPage('network')" class="text-xs text-[#A60E0D] hover:underline font-semibold flex items-center gap-1 cursor-pointer">
-                    <span>Open Explorer</span><i class="fa-solid fa-arrow-right text-[10px]"></i>
-                  </button>
-                </div>
-                <div id="kg-snapshot" class="grid grid-cols-3 sm:grid-cols-6 gap-2"></div>
-                <h4 class="text-[10px] font-bold uppercase tracking-wider text-gray-500 mt-4 mb-2">Patterns surfaced by graph queries</h4>
-                <ul id="kg-patterns" class="space-y-2"></ul>
-                <p class="text-[10px] text-gray-400 mt-3"><span class="demo-pill ref-pill mr-1">Reference data</span>Built from public PhilGEPS award notice abstracts of other government agencies. These are not Santa Rosa City procurement records and are kept separate from the procurement registry. Patterns describe relationships for review, not findings.</p>
-              </div>
             </div>
 
             <!-- Right Column -->
@@ -285,7 +261,8 @@
               </div>
 
               <div class="bg-white border border-gray-200 p-5 rounded-xl shadow-sm">
-                <h4 class="text-xs font-bold uppercase tracking-wider text-gray-700 mb-4"><i class="fa-solid fa-scale-balanced mr-1.5 text-[#A60E0D]"></i>Data Completeness &amp; Traceability</h4>
+                <h4 class="text-xs font-bold uppercase tracking-wider text-gray-700 mb-1"><i class="fa-solid fa-clipboard-check mr-1.5 text-[#A60E0D]"></i>Missing Records &amp; Documents</h4>
+                <p class="text-[10px] text-gray-400 mb-4">What still has to be recorded or uploaded, and for which projects.</p>
                 <div id="dash-health" class="space-y-4"></div>
               </div>
 
@@ -297,7 +274,6 @@
               <div class="bg-white border border-gray-200 p-5 rounded-xl shadow-sm">
                 <div class="flex flex-wrap justify-between items-center gap-2 mb-3">
                   <h4 class="text-xs font-bold uppercase tracking-wider text-gray-700"><i class="fa-solid fa-shield-halved mr-1.5 text-[#A60E0D]"></i>Recent Activity</h4>
-                  <span class="demo-pill neo-pill">Saved activity log</span>
                 </div>
                 <div id="dash-recent" class="space-y-3.5 border-l-2 border-gray-200 pl-3.5 ml-1.5"></div>
                 <div id="activity-log" class="hidden"></div>
@@ -311,7 +287,7 @@
         <section id="page-procurement" class="page-view hidden space-y-6">
           <div class="border-b border-gray-200 pb-4">
             <h2 id="proc-title" class="text-xl sm:text-2xl font-bold text-gray-900">Procurement Data Encoding</h2>
-            <p id="proc-sub" class="text-xs text-gray-500">Encode Purchase Requests, post bid notices, log bids and stage awards under RA 9184 and the LGU procurement manual.</p>
+            <p id="proc-sub" class="hidden text-xs text-gray-500">Encode Purchase Requests, post bid notices, log bids and stage awards under RA 9184 and the LGU procurement manual.</p>
           </div>
 
           <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -360,18 +336,9 @@
                   <label for="form-timeline" class="text-[11px] font-bold uppercase tracking-wider text-gray-600">Target Implementation</label>
                   <input id="form-timeline" class="enc-field mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 bg-gray-50 text-xs focus:bg-white focus:outline-none focus:border-[#A60E0D] placeholder:text-gray-400 placeholder:italic" placeholder="e.g. November 2026 - February 2027" autocomplete="off" />
                 </div>
-                <div>
-                  <label for="form-status" class="text-[11px] font-bold uppercase tracking-wider text-gray-600">Initial Stage</label>
-                  <select id="form-status" class="enc-field mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 bg-gray-100 text-xs" disabled>
-                    <option value="Pre-Procurement" selected>Pre-Procurement</option>
-                  </select>
-                </div>
                 <div class="md:col-span-2 flex flex-wrap items-center gap-3 pt-2">
                   <button type="submit" id="commit-btn" class="bg-[#A60E0D] hover:bg-[#8a0b0a] active:bg-[#7a0908] text-[#F2E503] px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-wide cursor-pointer transition flex items-center gap-1.5 shadow-sm">
-                    <i class="fa-solid fa-floppy-disk text-[11px]"></i> Commit to Registry
-                  </button>
-                  <button type="button" onclick="window.workspaceManager.runSchemaCheck()" class="bg-gray-100 border border-gray-300 text-gray-700 px-4 py-2 rounded-lg text-xs font-semibold hover:bg-gray-200 transition cursor-pointer">
-                    Run Schema Check
+                    <i class="fa-solid fa-floppy-disk text-[11px]"></i> Save Record
                   </button>
                   <span class="text-[11px] text-gray-400">The supplier is recorded later, when bids are logged.</span>
                 </div>
@@ -391,14 +358,15 @@
             <!-- Schema checks / role guide -->
             <div class="bg-white border border-gray-200 p-5 rounded-xl shadow-sm h-fit space-y-4 min-w-0">
               <div data-show-for="secretariat">
-                <h3 class="text-xs font-bold uppercase tracking-wider text-gray-700 border-b border-gray-100 pb-2 mb-3">Live Schema Checks</h3>
+                <h3 class="text-xs font-bold uppercase tracking-wider text-gray-700 border-b border-gray-100 pb-2 mb-1">Before You Save</h3>
+                <p class="text-[10px] text-gray-400 mb-3">Updates as you type. Red items must be fixed; amber items are reminders.</p>
                 <div class="space-y-3 text-xs">
                   <div class="flex justify-between items-start gap-3 pb-2 border-b border-gray-100">
-                    <span class="text-gray-600">Mandatory fields</span>
+                    <span class="text-gray-600">Required fields</span>
                     <span id="check-mandatory" class="font-bold text-right"></span>
                   </div>
                   <div class="flex justify-between items-start gap-3 pb-2 border-b border-gray-100">
-                    <span class="text-gray-600">ABC amount format</span>
+                    <span class="text-gray-600">Budget (ABC) amount</span>
                     <span id="check-abc" class="font-bold text-right"></span>
                   </div>
                   <div class="flex justify-between items-start gap-3 pb-2 border-b border-gray-100">
@@ -406,7 +374,7 @@
                     <span id="check-mode" class="font-bold text-right"></span>
                   </div>
                   <div class="flex justify-between items-start gap-3">
-                    <span class="text-gray-600">Duplicate PR in graph</span>
+                    <span class="text-gray-600">Same title already saved</span>
                     <span id="check-dup" class="font-bold text-right"></span>
                   </div>
                 </div>
@@ -471,22 +439,8 @@
           <div class="flex flex-col xl:flex-row justify-between items-start xl:items-end border-b border-gray-200 pb-4 gap-4">
             <div class="min-w-0">
               <h2 class="text-xl sm:text-2xl font-bold tracking-tight text-gray-900 flex items-center gap-2">
-                <i class="fa-solid fa-circle-nodes text-[#A60E0D]"></i> Supplier Network Mappings Explorer
+                <i class="fa-solid fa-circle-nodes text-[#A60E0D]"></i> Knowledge Graph Explorer
               </h2>
-              <div id="kg-ref-desc" class="hidden">
-              <p class="text-xs text-gray-500 max-w-3xl">Semantic property graph built from PhilGEPS Award Notice Abstracts. Agencies, suppliers, officials, categories and locations are resolved into single nodes, so separate procurements connect wherever they share an entity.</p>
-              <p class="text-[11px] text-blue-900 max-w-3xl mt-1.5"><span class="demo-pill ref-pill mr-1">Reference data &bull; other agencies</span>Every record in this graph is a public award abstract from another government agency. None of them is a Santa Rosa City procurement, and they are not mixed into the City's procurement registry.</p>
-              </div>
-              <!-- Sample City Graph: sample procurement records from the database (data_source = 'sample') -->
-              <div id="kg-sample-desc">
-              <p class="text-xs text-gray-500 max-w-3xl">Knowledge graph built from the system's sample procurement records in the database: procurements, bids, BAC resolutions, award notices, contracts, suppliers and their representatives. Each node is one database record; nothing is merged by name.</p>
-              <p class="text-[11px] text-amber-900 max-w-3xl mt-1.5"><span id="kg-sample-label" class="demo-pill mr-1">Sample Data</span>Fictional demonstration records (data_source = sample). They are not Santa Rosa City procurement records and are kept separate from the PhilGEPS reference graph. <button type="button" onclick="window.workspaceManager.exportSampleGraph()" class="ml-1 underline font-semibold text-amber-900 hover:text-[#A60E0D] cursor-pointer">Export Sample Graph (CSV)</button></p>
-              </div>
-              <!-- Neo4j - Synced City Data: snapshot read from the Neo4j graph database (GET /api/graph/neo4j) -->
-              <div id="kg-neo4j-desc" class="hidden">
-              <p class="text-xs text-gray-500 max-w-3xl">Knowledge graph read from the Neo4j graph database: the copy of the system's sample procurement records that the last synchronization wrote from MariaDB into Neo4j. Node labels and relationship types are shown exactly as stored in Neo4j. Only recorded relationships are shown; nothing is inferred.</p>
-              <p class="text-[11px] text-emerald-900 max-w-3xl mt-1.5"><span id="kg-neo4j-label" class="demo-pill neo-pill mr-1">Synced City Sample Data</span>Snapshot from the last sync, not live data. <span id="kg-neo4j-synced" class="font-semibold">Last sync: not loaded</span>. Fictional sample records (data_source = sample); not Santa Rosa City procurement records and not PhilGEPS reference data. <button type="button" onclick="window.workspaceManager.loadNeo4jGraph()" class="ml-1 underline font-semibold text-emerald-900 hover:text-[#A60E0D] cursor-pointer">Reload snapshot</button> <button type="button" onclick="window.workspaceManager.exportNeo4jGraph()" class="ml-1 underline font-semibold text-emerald-900 hover:text-[#A60E0D] cursor-pointer">Export Neo4j Graph (CSV)</button></p>
-              </div>
             </div>
             <div id="kg-legend" class="flex flex-wrap gap-1.5 text-[10px] max-w-xl"></div>
           </div>
@@ -496,17 +450,23 @@
             <div class="flex flex-wrap items-center gap-2 pb-3 border-b border-gray-100" role="tablist" aria-label="Graph data">
               <span class="text-[10px] uppercase tracking-wider font-bold text-gray-500 mr-1">Graph data</span>
               <button type="button" data-kg-mode="sample" class="kg-mode ds-tab rounded-lg px-3 py-2 text-left transition cursor-pointer">
-                <div class="text-xs font-bold"><i class="fa-solid fa-flask mr-1"></i>Sample City Graph</div>
-                <div class="ds-sub text-[10px] text-gray-500">Sample Data &bull; fictional records</div>
+                <div class="text-xs font-bold"><i class="fa-solid fa-city mr-1"></i>City Records</div>
+                <div class="ds-sub text-[10px] text-gray-500">Saved in this system</div>
               </button>
               <button type="button" data-kg-mode="reference" class="kg-mode ds-tab rounded-lg px-3 py-2 text-left transition cursor-pointer">
                 <div class="text-xs font-bold"><i class="fa-solid fa-book-open mr-1"></i>PhilGEPS Reference</div>
-                <div class="ds-sub text-[10px] text-gray-500">Other agencies &bull; not City records</div>
+                <div class="ds-sub text-[10px] text-gray-500">Other agencies &bull; for comparison</div>
               </button>
-              <button type="button" data-kg-mode="neo4j" class="kg-mode ds-tab rounded-lg px-3 py-2 text-left transition cursor-pointer">
-                <div class="text-xs font-bold"><i class="fa-solid fa-database mr-1"></i>Neo4j &ndash; Synced City Data</div>
-                <div class="ds-sub text-[10px] text-gray-500">Snapshot from last sync &bull; sample records</div>
+              <button type="button" data-kg-mode="neo4j" data-show-for="admin" class="hidden kg-mode ds-tab rounded-lg px-3 py-2 text-left transition cursor-pointer">
+                <div class="text-xs font-bold"><i class="fa-solid fa-database mr-1"></i>Neo4j Copy</div>
+                <div class="ds-sub text-[10px] text-gray-500">Super Admin &bull; check the graph database</div>
               </button>
+              <div class="ml-auto text-[11px] text-gray-600 flex flex-wrap items-center gap-x-3 gap-y-1">
+                <div id="kg-sample-desc"><button type="button" onclick="window.workspaceManager.exportSampleGraph()" class="underline font-semibold hover:text-[#A60E0D] cursor-pointer"><i class="fa-solid fa-file-csv mr-1"></i>Export these records (CSV)</button></div>
+                <div id="kg-neo4j-desc" class="hidden"><span id="kg-neo4j-synced" class="font-semibold text-emerald-900">Last sync: not loaded</span>
+                  <button type="button" onclick="window.workspaceManager.loadNeo4jGraph()" class="ml-2 underline font-semibold hover:text-[#A60E0D] cursor-pointer">Reload snapshot</button>
+                  <button type="button" onclick="window.workspaceManager.exportNeo4jGraph()" class="ml-2 underline font-semibold hover:text-[#A60E0D] cursor-pointer">Export Neo4j Graph (CSV)</button></div>
+              </div>
             </div>
 
             <!-- View tabs + search -->
@@ -514,23 +474,23 @@
               <div class="flex flex-wrap gap-2" role="tablist" aria-label="Graph view">
                 <button type="button" data-view="graph" class="kg-view ds-tab rounded-lg px-3 py-2 text-left transition cursor-pointer">
                   <div class="text-xs font-bold"><i class="fa-solid fa-diagram-project mr-1"></i>Knowledge Graph</div>
-                  <div class="ds-sub text-[10px] text-gray-500">Entities and their relationships</div>
+                  <div class="ds-sub text-[10px] text-gray-500">Procurements and how they connect</div>
                 </button>
-                <button type="button" data-view="suppliers" class="kg-view ds-tab rounded-lg px-3 py-2 text-left transition cursor-pointer">
+                <button type="button" data-view="suppliers" class="kg-view ds-tab rounded-lg px-3 py-2 text-left transition cursor-pointer" id="kg-view-suppliers">
                   <div class="text-xs font-bold"><i class="fa-solid fa-truck-ramp-box mr-1"></i>Supplier Network</div>
-                  <div class="ds-sub text-[10px] text-gray-500">Who supplies which agency</div>
+                  <div class="ds-sub text-[10px] text-gray-500">Which suppliers serve which agencies</div>
                 </button>
                 <button type="button" data-view="trail" class="kg-view ds-tab rounded-lg px-3 py-2 text-left transition cursor-pointer">
-                  <div class="text-xs font-bold"><i class="fa-solid fa-route mr-1"></i>Audit Trail Lens</div>
+                  <div class="text-xs font-bold"><i class="fa-solid fa-route mr-1"></i>Trace an Award</div>
                   <div id="kg-trail-sub" class="ds-sub text-[10px] text-gray-500">One contract, end to end</div>
                 </button>
               </div>
               <div class="flex items-center gap-2 w-full xl:w-auto">
                 <div class="relative flex-1 xl:w-72">
-                  <input id="graph-search" type="text" placeholder="Search supplier, agency, person, notice no..." class="w-full border border-gray-300 rounded-lg pl-8 pr-3 py-1.5 text-xs focus:outline-none focus:border-[#A60E0D]" />
+                  <input id="graph-search" type="text" placeholder="Find a supplier, procurement, person or notice no..." class="w-full border border-gray-300 rounded-lg pl-8 pr-3 py-1.5 text-xs focus:outline-none focus:border-[#A60E0D]" />
                   <i class="fa-solid fa-magnifying-glass absolute left-2.5 top-1/2 -translate-y-1/2 text-[10px] text-gray-400"></i>
                 </div>
-                <button type="button" onclick="window.workspaceManager.searchNode()" class="bg-[#A60E0D] hover:bg-[#8a0b0a] text-[#F2E503] px-3.5 py-1.5 rounded-lg text-xs font-bold uppercase transition cursor-pointer shrink-0">Trace</button>
+                <button type="button" onclick="window.workspaceManager.searchNode()" class="bg-[#A60E0D] hover:bg-[#8a0b0a] text-[#F2E503] px-3.5 py-1.5 rounded-lg text-xs font-bold uppercase transition cursor-pointer shrink-0">Find</button>
                 <button type="button" onclick="window.workspaceManager.clearSearch()" class="bg-gray-100 border border-gray-300 text-gray-600 px-2.5 py-1.5 rounded-lg text-xs font-semibold hover:bg-gray-200 transition cursor-pointer shrink-0" title="Clear search, query and selection">Clear</button>
               </div>
             </div>
@@ -547,14 +507,14 @@
                 <label class="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" data-layer="labels" class="w-3.5 h-3.5 accent-[#A60E0D]" />All line labels</label>
               </div>
               <div class="flex flex-wrap items-center gap-3">
-                <label id="kg-layout-wrap" class="flex items-center gap-1.5 text-gray-700">
+                <label id="kg-layout-wrap" data-ux-hidden class="flex items-center gap-1.5 text-gray-700">
                   <span class="text-[10px] uppercase tracking-wider font-bold text-gray-500">Layout</span>
                   <select id="kg-layout" class="border border-gray-300 rounded-lg px-2 py-1 bg-white text-xs focus:outline-none focus:border-[#A60E0D]">
                     <option value="explore" selected>Explorer (step by step)</option>
                     <option value="full">Full graph (every node)</option>
                   </select>
                 </label>
-                <label id="kg-focus-wrap" class="flex items-center gap-1.5 text-gray-700">
+                <label id="kg-focus-wrap" data-ux-hidden class="flex items-center gap-1.5 text-gray-700">
                   <span class="text-[10px] uppercase tracking-wider font-bold text-gray-500">Focus</span>
                   <select id="kg-focus" class="border border-gray-300 rounded-lg px-2 py-1 bg-white text-xs focus:outline-none focus:border-[#A60E0D]">
                     <option value="0">Off</option>
@@ -573,14 +533,14 @@
               <button type="button" onclick="window.workspaceManager.kgxExpandAll()" class="bg-white border border-gray-300 text-gray-700 px-2.5 py-1 rounded-lg font-semibold hover:border-[#A60E0D] hover:text-[#A60E0D] transition cursor-pointer"><i class="fa-solid fa-up-right-and-down-left-from-center mr-1"></i>Open all</button>
               <button type="button" onclick="window.workspaceManager.kgxCollapseAll()" class="bg-white border border-gray-300 text-gray-700 px-2.5 py-1 rounded-lg font-semibold hover:border-[#A60E0D] hover:text-[#A60E0D] transition cursor-pointer"><i class="fa-solid fa-down-left-and-up-right-to-center mr-1"></i>Close all</button>
               <button type="button" onclick="window.workspaceManager.kgxResetLayout()" class="bg-white border border-gray-300 text-gray-700 px-2.5 py-1 rounded-lg font-semibold hover:border-[#A60E0D] hover:text-[#A60E0D] transition cursor-pointer"><i class="fa-solid fa-rotate-left mr-1"></i>Re-arrange</button>
-              <label class="flex items-center gap-1.5 text-gray-700"><span class="text-[10px] uppercase tracking-wider font-bold text-gray-500">Line labels</span>
+              <label class="hidden flex items-center gap-1.5 text-gray-700"><span class="text-[10px] uppercase tracking-wider font-bold text-gray-500">Line labels</span>
                 <select id="kgf-labels" class="border border-gray-300 rounded-lg px-2 py-1 bg-white text-xs focus:outline-none focus:border-[#A60E0D]">
                   <option value="sel" selected>Selected entity</option>
                   <option value="all">All</option>
                   <option value="none">None</option>
                 </select>
               </label>
-              <span class="text-[11px] text-gray-500">Starts with the procurements and their procuring entities. Click a node to show its connected records; click it again to close.</span>
+              <span class="text-[11px] text-gray-500">Click a procurement or supplier to show its linked records; click it again to hide them. "Open all" shows every record at once.</span>
             </div>
 
             <div id="kg-ingest" class="flex flex-wrap gap-2 text-[10px]"></div>
@@ -603,7 +563,7 @@
               </div>
               <div id="inspector" class="xl:w-[340px] shrink-0 border-t xl:border-t-0 xl:border-l border-gray-200 p-4 overflow-y-auto thin-scroll xl:h-[640px] bg-white min-w-0">
               <div class="flex items-center justify-between gap-2 border-b border-gray-100 pb-2 mb-4">
-                <h3 class="text-xs font-bold uppercase tracking-wider text-gray-600">Graph Node Attributes</h3>
+                <h3 class="text-xs font-bold uppercase tracking-wider text-gray-600">Selected Record Details</h3>
                 <span id="kg-inspector-source" class="text-[10px] font-mono text-gray-400">Source: PhilGEPS award abstracts (other agencies)</span>
               </div>
               <div id="inspector-body"></div>
@@ -615,8 +575,8 @@
             <!-- Preset graph queries -->
             <div class="lg:col-span-5 bg-white border border-gray-200 rounded-xl p-5 shadow-sm space-y-3 min-w-0">
               <div>
-                <h3 class="text-xs font-bold uppercase tracking-wider text-gray-700"><i class="fa-solid fa-code-compare mr-1.5 text-[#A60E0D]"></i>Relational Governance &amp; Entity Cross-Referencing</h3>
-                <p class="text-[11px] text-gray-500 mt-1">Preset graph queries run against the loaded records. Each shows its Cypher pattern, lists the results and highlights the matching subgraph. Results describe relationships; they are not findings of irregularity.</p>
+                <h3 class="text-xs font-bold uppercase tracking-wider text-gray-700"><i class="fa-solid fa-code-compare mr-1.5 text-[#A60E0D]"></i>Quick Questions About the Records</h3>
+                <p class="text-[11px] text-gray-500 mt-1">Pick a question to list the answer and highlight the matching records in the graph. Answers describe how records are connected; they are not findings of irregularity.</p>
               </div>
               <div id="kg-query-list" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2"></div>
               <div id="kg-query-result"></div>
@@ -629,7 +589,6 @@
           <div class="flex flex-col md:flex-row justify-between items-start md:items-center border-b border-gray-200 pb-4 gap-3">
             <div class="min-w-0">
               <h2 class="text-xl sm:text-2xl font-bold tracking-tight text-gray-900">Public Bids &amp; Transparency Portal</h2>
-              <p class="text-xs text-gray-500">Open bidding opportunities, awarded city contracts and downloadable public procurement documents. No sign-in required.</p>
             </div>
             <span class="text-xs bg-emerald-50 border border-emerald-200 text-emerald-800 font-semibold px-3 py-1.5 rounded-lg shadow-sm flex items-center gap-1.5 whitespace-nowrap">
               <i class="fa-solid fa-globe"></i> Open Public Access
@@ -738,7 +697,6 @@
         <section id="page-reports" class="page-view hidden space-y-6">
           <div class="border-b border-gray-200 pb-4">
             <h2 class="text-xl sm:text-2xl font-bold text-gray-900">Reports &amp; Exports</h2>
-            <p class="text-xs text-gray-500">Generate monitoring reports and graph extracts from the saved records. The PMR is available as CSV, Excel (.xlsx) and a print-ready PDF.</p>
           </div>
           <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5">
             <div class="bg-white border border-gray-200 rounded-xl p-5 shadow-sm flex flex-col justify-between gap-4">
@@ -757,17 +715,17 @@
               <div>
                 <div class="w-9 h-9 rounded-lg bg-blue-50 border border-blue-200 flex items-center justify-center text-blue-700 mb-3"><i class="fa-solid fa-table-cells"></i></div>
                 <h3 class="font-bold text-sm text-gray-800">Supplier Contract Frequency</h3>
-                <p class="text-xs text-gray-500 mt-1">Bids and awards per supplier in the City registry, with total awarded value. Cross-reference notes stay blank until the rules are implemented.</p>
+                <p class="text-xs text-gray-500 mt-1">Bids and awards per supplier in the City registry, with total awarded value.</p>
               </div>
               <button type="button" onclick="window.workspaceManager.exportSupplierMatrix()" class="bg-gray-900 hover:bg-black text-white text-xs font-bold py-2.5 rounded-lg cursor-pointer transition">Export Matrix (CSV)</button>
             </div>
             <div class="bg-white border border-gray-200 rounded-xl p-5 shadow-sm flex flex-col justify-between gap-4">
               <div>
                 <div class="w-9 h-9 rounded-lg bg-purple-50 border border-purple-200 flex items-center justify-center text-purple-700 mb-3"><i class="fa-solid fa-circle-nodes"></i></div>
-                <h3 class="font-bold text-sm text-gray-800">Knowledge Graph Extract</h3>
-                <p class="text-xs text-gray-500 mt-1">Every node and relationship built from the PhilGEPS reference abstracts (other agencies, not City records), with provenance and source notice numbers.</p>
+                <h3 class="font-bold text-sm text-gray-800">City Knowledge Graph Extract</h3>
+                <p class="text-xs text-gray-500 mt-1">Every City record in the knowledge graph (procurements, bids, resolutions, awards, contracts, suppliers) and how they are linked, for checking or archiving.</p>
               </div>
-              <button type="button" onclick="window.workspaceManager.exportGraph()" class="bg-gray-900 hover:bg-black text-white text-xs font-bold py-2.5 rounded-lg cursor-pointer transition">Export Graph (CSV)</button>
+              <button type="button" onclick="window.workspaceManager.exportCityGraph()" class="bg-gray-900 hover:bg-black text-white text-xs font-bold py-2.5 rounded-lg cursor-pointer transition">Export Graph (CSV)</button>
             </div>
             <div class="bg-white border border-gray-200 rounded-xl p-5 shadow-sm flex flex-col justify-between gap-4">
               <div>
@@ -807,7 +765,6 @@
           <div class="flex flex-col md:flex-row justify-between items-start md:items-center border-b border-gray-200 pb-4 gap-3">
             <div class="min-w-0">
               <h2 class="text-xl sm:text-2xl font-bold tracking-tight text-gray-900">Archived Records</h2>
-              <p class="text-xs text-gray-500">Procurement records archived by the BAC Secretariat. They stay in the database, are hidden from the registry, dashboards and the public portal, and can be restored with the same reference number.</p>
             </div>
             <button type="button" onclick="window.workspaceManager.loadArchived()" class="inline-flex items-center gap-2 bg-white border border-gray-300 text-gray-700 hover:bg-gray-100 px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer whitespace-nowrap shadow-sm"><i class="fa-solid fa-rotate-right"></i>Refresh</button>
           </div>
@@ -843,7 +800,6 @@
               <h2 class="text-xl sm:text-2xl font-bold text-amber-900 flex items-center gap-2">
                 <i class="fa-solid fa-user-gear text-amber-600"></i> System Administration
               </h2>
-              <p class="text-xs text-gray-500">Password resets, user accounts, system configuration and knowledge-graph maintenance. Every change on this page is saved to the database and written to the activity log.</p>
             </div>
             <span class="bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-bold px-3 py-1 rounded-full uppercase whitespace-nowrap">Super Admin Access</span>
           </div>
@@ -854,9 +810,9 @@
               <h3 class="font-bold text-sm text-gray-900 flex items-center gap-2"><i class="fa-solid fa-key text-[#A60E0D]"></i> Password Resets <span id="pw-reset-count" class="hidden bg-[#A60E0D] text-[#F2E503] text-[10px] font-bold px-2 py-0.5 rounded-full"></span></h3>
               <button type="button" onclick="window.workspaceManager.loadPasswordResets()" class="bg-white border border-gray-300 text-gray-700 text-[11px] font-semibold px-3 py-1.5 rounded-lg hover:bg-gray-50 cursor-pointer"><i class="fa-solid fa-rotate mr-1"></i>Refresh</button>
             </div>
-            <p class="text-[11px] text-gray-500">Users who click <strong>Forgot password?</strong> on the sign-in page appear here. Issue a temporary password and give it to the user in person or by phone. It is shown only once; the user must set a new password right after signing in with it.</p>
+            <p class="text-[11px] text-gray-500">Users who click <strong>Forgot password?</strong> on the sign-in page appear here. Issue a temporary password and give it to the user in person or by phone. To reset any other account, use <strong>Reset password</strong> in User Accounts below. It is shown only once; the user must set a new password right after signing in with it.</p>
             <div id="pw-reset-status" class="text-[11px] text-gray-500">Not loaded yet.</div>
-            <div class="grid grid-cols-1 xl:grid-cols-2 gap-4">
+            <div class="grid grid-cols-1 gap-4">
               <div class="min-w-0">
                 <div class="text-[10px] uppercase tracking-wider text-gray-500 font-semibold mb-1">Open requests</div>
                 <div class="overflow-x-auto thin-scroll border border-gray-200 rounded-lg">
@@ -865,17 +821,6 @@
                       <tr><th class="px-3 py-2">Requested</th><th class="px-3 py-2">Account</th><th class="px-3 py-2">Role</th><th class="px-3 py-2 text-right">Action</th></tr>
                     </thead>
                     <tbody id="pw-reset-requests" class="divide-y divide-gray-100"></tbody>
-                  </table>
-                </div>
-              </div>
-              <div class="min-w-0">
-                <div class="text-[10px] uppercase tracking-wider text-gray-500 font-semibold mb-1">All accounts</div>
-                <div class="overflow-x-auto thin-scroll border border-gray-200 rounded-lg max-h-72">
-                  <table class="w-full min-w-[420px] text-left text-[11px] text-gray-600">
-                    <thead class="bg-gray-50 text-[10px] uppercase tracking-wider text-gray-500">
-                      <tr><th class="px-3 py-2">Account</th><th class="px-3 py-2">Role</th><th class="px-3 py-2">Status</th><th class="px-3 py-2 text-right">Action</th></tr>
-                    </thead>
-                    <tbody id="pw-reset-users" class="divide-y divide-gray-100"></tbody>
                   </table>
                 </div>
               </div>
@@ -953,11 +898,10 @@
                   <div class="text-[10px] uppercase tracking-wider text-gray-500 font-semibold">Relationships checked</div>
                 </div>
               </div>
-              <div class="text-[10px] text-gray-400 -mt-2">Counts from the last "Verify graph" run (Neo4j compared with MariaDB).</div>
+              <div class="text-[10px] text-gray-400 -mt-2">Counts from the last "Check Graph" run.</div>
               <div class="text-[11px] text-gray-500">Automatic sync: <span id="stat-last" class="font-mono text-gray-700">not loaded</span></div>
-              <div class="grid grid-cols-2 gap-2">
-                <button type="button" id="neo4j-health-btn" onclick="window.workspaceManager.checkNeo4jHealth()" class="bg-gray-100 border border-gray-300 text-gray-700 font-bold text-xs py-2 rounded-lg hover:bg-gray-200 transition cursor-pointer"><i class="fa-solid fa-plug mr-1"></i>Check Connection</button>
-                <button type="button" id="neo4j-verify-btn" onclick="window.workspaceManager.verifyNeo4j()" class="bg-blue-700 hover:bg-blue-800 text-white font-bold text-xs py-2 rounded-lg transition cursor-pointer"><i class="fa-solid fa-list-check mr-1"></i>Verify Graph</button>
+              <div class="grid grid-cols-1 gap-2">
+                <button type="button" id="neo4j-verify-btn" onclick="window.workspaceManager.verifyNeo4j()" class="bg-blue-700 hover:bg-blue-800 text-white font-bold text-xs py-2 rounded-lg transition cursor-pointer"><i class="fa-solid fa-list-check mr-1"></i>Check Graph</button>
               </div>
               <div id="neo4j-maint-status" class="text-[11px] text-gray-500 leading-relaxed" aria-live="polite"></div>
               <div class="border-t border-gray-100 pt-3 space-y-2">
@@ -965,7 +909,7 @@
                 <div class="text-[10px] uppercase tracking-wider text-gray-500 font-semibold">Neo4j synchronization result</div>
                 <div id="neo4j-sync-status" class="text-[11px] text-gray-500 leading-relaxed" aria-live="polite">No synchronization has been run from this page yet.</div>
               </div>
-              <p class="text-[11px] text-gray-500 leading-relaxed">Every saved change is copied to Neo4j automatically. Use <strong>Sync to Neo4j now</strong> after maintenance, <strong>Verify Graph</strong> to confirm that Neo4j matches MariaDB, and <strong>Check Connection</strong> if the graph does not load. MariaDB is only read.</p>
+              <p class="text-[11px] text-gray-500 leading-relaxed">Every saved change is copied to Neo4j automatically. <strong>Check Graph</strong> tests the Neo4j connection and confirms that Neo4j matches MariaDB. Use <strong>Sync to Neo4j now</strong> if it reports a difference. MariaDB is only read.</p>
             </div>
           </div>
         </section>
@@ -976,7 +920,7 @@
 
   <!-- ==================== MODAL ==================== -->
   <div id="modal" class="hidden fixed inset-0 z-[70] items-center justify-center bg-black/40 p-4" onclick="if(event.target===this) window.workspaceManager.closeModal()">
-    <div class="w-full max-w-lg bg-white rounded-2xl shadow-2xl border border-gray-200 overflow-hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div id="modal-dialog" class="w-full max-w-lg bg-white rounded-2xl shadow-2xl border border-gray-200 overflow-hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
       <div class="bg-[#A60E0D] px-5 py-3 flex items-start justify-between gap-3">
         <div class="min-w-0">
           <h3 id="modal-title" class="text-sm font-bold text-white"></h3>
@@ -989,7 +933,7 @@
         <div id="modal-body" class="space-y-3"></div>
       </div>
       <div class="px-5 py-3 bg-gray-50 border-t border-gray-200 flex justify-end gap-2">
-        <button type="button" onclick="window.workspaceManager.closeModal()" class="bg-white border border-gray-300 text-gray-700 px-4 py-2 rounded-lg text-xs font-semibold hover:bg-gray-100 cursor-pointer">Cancel</button>
+        <button type="button" id="modal-cancel" onclick="window.workspaceManager.closeModal()" class="bg-white border border-gray-300 text-gray-700 px-4 py-2 rounded-lg text-xs font-semibold hover:bg-gray-100 cursor-pointer">Cancel</button>
         <button type="button" id="modal-confirm" onclick="window.workspaceManager.confirmModal()" class="bg-[#A60E0D] hover:bg-[#8a0b0a] text-[#F2E503] px-4 py-2 rounded-lg text-xs font-bold cursor-pointer">Confirm</button>
       </div>
     </div>
@@ -2555,6 +2499,7 @@
         this.hideLoginError();
         this.role = user.roleLabel;                     // role comes from the server
         this.roleKey = user.role;
+        this.userFullName = user.full_name || user.username || '';
         this.enterApp();
         if (!restored) {
           this.logActivity(this.role, 'Signed in', 'Staff session started for ' + user.full_name + ' (' + this.role + ').', 'info');
@@ -2653,7 +2598,8 @@
               <button type="button" onclick="window.workspaceManager.dismissResetRequest(${Number(r.requestId)})" class="${btn} bg-white border border-gray-300 text-gray-700 hover:bg-gray-50 ml-1">Dismiss</button>
             </td>
           </tr>`).join('') : '<tr><td colspan="4" class="px-3 py-3 text-center text-gray-400">No open requests.</td></tr>';
-        document.getElementById('pw-reset-users').innerHTML = users.map(u => `
+        const usersBody = document.getElementById('pw-reset-users');   // list moved into User Accounts
+        if (usersBody) usersBody.innerHTML = users.map(u => `
           <tr>
             <td class="px-3 py-2"><div class="font-semibold text-gray-800">${esc(u.fullName)}${u.isYou ? ' <span class="text-[10px] text-gray-400">(you)</span>' : ''}</div><div class="font-mono text-[10px] text-gray-500">${esc(u.username)}</div></td>
             <td class="px-3 py-2">${esc(u.roleLabel)}</td>
@@ -2664,7 +2610,8 @@
       }
 
       confirmIssueTempPassword(userId) {
-        const u = ((this._pwResets && this._pwResets.users) || []).find(x => x.userId === userId);
+        const u = ((this._pwResets && this._pwResets.users) || []).find(x => x.userId === userId)
+          || (this.accounts || []).find(x => x.userId === userId);
         if (!u) { this.loadPasswordResets(); return; }
         this.openModal({
           title: 'Issue Temporary Password',
@@ -2914,6 +2861,7 @@
         }
 
         document.getElementById('logout-btn').classList.toggle('hidden', key === 'public');
+        this.renderSidebarStatus();
         document.getElementById('signin-btn').classList.toggle('hidden', key !== 'public');
 
         document.querySelectorAll('.nav-btn').forEach(btn => {
@@ -3622,7 +3570,8 @@
       }
 
       activateKGMode(mode) {
-        this.kgMode = mode === 'reference' ? 'reference' : mode === 'neo4j' ? 'neo4j' : 'sample';
+        this.kgMode = mode === 'reference' ? 'reference' : mode === 'neo4j' && this.roleKey === 'admin' ? 'neo4j' : 'sample';
+        if (this.kgMode !== 'reference' && this.kgView === 'suppliers') this.kgView = 'graph';
         const sample = this.kgMode === 'sample', neo = this.kgMode === 'neo4j';
         // Each mode shows only its own graph. Neo4j mode never falls back to MariaDB or the sample graph.
         KG = neo ? (this.neo4jKG || EMPTY_NEO4J_KG) : sample ? (this.sampleKG || EMPTY_SAMPLE_KG) : REF_KG;
@@ -3650,20 +3599,17 @@
           b.classList.toggle('active-dataset', on);
           b.setAttribute('aria-selected', on ? 'true' : 'false');
         });
-        document.getElementById('kg-ref-desc').classList.toggle('hidden', this.kgMode !== 'reference');
         document.getElementById('kg-sample-desc').classList.toggle('hidden', !sample);
         document.getElementById('kg-neo4j-desc').classList.toggle('hidden', !neo);
         if (neo) {
-          document.getElementById('kg-neo4j-label').textContent = M.dataLabel;
           document.getElementById('kg-neo4j-synced').textContent = this._neo4jState === 'loaded'
             ? 'Last sync: ' + M.syncedText + (M.sync && M.sync.verificationOk === true ? ' · read-back verified at sync'
               : M.sync && M.sync.verificationOk === false ? ' · read-back did NOT match MariaDB at that sync' : '')
             : 'Last sync: not loaded';
         }
-        document.getElementById('kg-sample-label').textContent = sample ? M.dataLabel : 'Sample Data';
         document.getElementById('kg-inspector-source').textContent = M.inspectorSource;
         document.getElementById('kg-trail-label').textContent = sample || neo ? 'Award notice' : 'Contract';
-        document.getElementById('kg-trail-sub').textContent = neo ? 'One synced award, recorded path' : sample ? 'One sample award, end to end' : 'One contract, end to end';
+        document.getElementById('kg-trail-sub').textContent = neo ? 'One synced award, recorded path' : sample ? 'Notice → bids → resolution → award' : 'One contract, end to end';
 
         // Audit Trail options
         if (neo) {
@@ -3887,10 +3833,16 @@
       }
 
       // CSV extract of the Sample City Graph, labelled as sample data (separate from the PhilGEPS reference extract).
+      // Reports page: City records graph (loads it first if the graph page was never opened)
+      async exportCityGraph() {
+        if (this._sampleState !== 'loaded') await this.loadSampleGraph();
+        this.exportSampleGraph();
+      }
+
       exportSampleGraph() {
         const G = this.sampleKG;
         if (!G || this._sampleState !== 'loaded') {
-          this.showToast('The sample graph is not loaded yet. Open the Supplier Network page and try again.', 'warn');
+          this.showToast('The City graph could not be loaded. Open the Knowledge Graph page and try again.', 'warn');
           return;
         }
         const M = G.meta;
@@ -3905,7 +3857,7 @@
         rows.push(['Edge ID', 'From', 'Relationship', 'To', 'Provenance', 'Properties']);
         G.edges.forEach(e => rows.push([e.id, G.byId[e.from].label, e.type, G.byId[e.to].label, e.provenance === 'Inferred' ? 'Inferred: ' + e.rule : 'Sample record',
           Object.keys(e.props || {}).map(k => k + ': ' + e.props[k]).join(' | ')]));
-        this.downloadCSV('Sample_City_Knowledge_Graph.csv', rows);
+        this.downloadCSV('City_Knowledge_Graph.csv', rows);
         this.showToast('Sample graph exported (' + G.nodes.length + ' nodes, ' + G.edges.length + ' relationships; ' + M.dataLabel + ', fictional records).', 'ok');
       }
 
@@ -4210,14 +4162,17 @@
         const trail = document.getElementById('kg-trail-wrap');
         trail.classList.toggle('hidden', this.kgView !== 'trail');
         trail.classList.toggle('flex', this.kgView === 'trail');
-        document.getElementById('kg-focus-wrap').classList.toggle('hidden', this.kgView === 'trail');
+        // Layout and focus stay on their defaults (step-by-step explorer, 1 step); the controls are hidden as too technical.
+        document.querySelectorAll('[data-ux-hidden]').forEach(el => el.classList.add('hidden'));
+        // Supplier Network compares agencies: only meaningful for the PhilGEPS reference data (City records have one entity).
+        document.getElementById('kg-view-suppliers').classList.toggle('hidden', this.kgMode !== 'reference');
         const ex = this.kgxExplore();
-        document.getElementById('kg-layout-wrap').classList.toggle('hidden', this.kgView !== 'graph');
         document.getElementById('kg-explore-tools').classList.toggle('hidden', !ex);
         document.getElementById('kg-explore-tools').classList.toggle('flex', ex);
         document.getElementById('kgf-rail').classList.toggle('hidden', !ex);
-        document.getElementById('kg-layer-controls').classList.toggle('hidden', ex);
-        document.getElementById('kg-layer-controls').classList.toggle('flex', !ex);
+        // The old "Show" checkboxes only work in the full-graph layout (now hidden); the filter panel replaces them.
+        document.getElementById('kg-layer-controls').classList.add('hidden');
+        document.getElementById('kg-layer-controls').classList.remove('flex');
         if (ex) this.kgxSyncControls();
         if (!ex) { const h = document.getElementById('kg-hint'); if (h) h.innerHTML = h.getAttribute('data-classic'); }
         if (KG && KG.meta) this.renderKGLegend();
@@ -4805,6 +4760,7 @@
       }
 
       renderKGSnapshot() {
+        if (!document.getElementById('kg-snapshot')) return;   // card removed from the dashboard (reference data, not City records)
         const count = t => KG.nodes.filter(n => n.type === t).length;
         const tiles = [['Agencies', count('Agency')], ['Suppliers', count('Supplier')], ['Award notices', count('AwardNotice')], ['Contracts', count('Contract')], ['People', count('Person')], ['Relationships', KG.edges.filter(e => e.provenance !== 'Inferred').length]];
         document.getElementById('kg-snapshot').innerHTML = tiles.map(([k, v]) => `
@@ -5620,7 +5576,30 @@
         return null;
       }
 
+      // Sidebar footer: who is signed in, and how many records have their next step with this user's role.
+      renderSidebarStatus() {
+        const box = document.getElementById('sidebar-status');
+        if (!box) return;
+        const key = this.roleKey;
+        if (!key) { box.innerHTML = ''; return; }
+        if (key === 'public') {
+          box.innerHTML = '<div class="font-semibold text-gray-700">Public view (read-only)</div><div class="text-[10px] text-gray-400 mt-0.5">BAC staff sign in from the top right.</div>';
+          return;
+        }
+        let tasks = '';
+        if (key === 'secretariat' || key === 'member') {
+          const mine = this.registry.filter(r => { const a = this.actionFor(r); return a && a.fn; });
+          tasks = mine.length
+            ? `<button type="button" onclick="window.workspaceManager.switchPage('procurement')" class="mt-2 w-full text-left flex items-center justify-between gap-2 bg-[#A60E0D]/5 border border-[#A60E0D]/20 text-[#A60E0D] rounded-lg px-2.5 py-1.5 font-semibold hover:bg-[#A60E0D]/10 cursor-pointer"><span><i class="fa-solid fa-list-check mr-1.5"></i>${mine.length} record${mine.length === 1 ? '' : 's'} waiting for you</span><i class="fa-solid fa-arrow-right text-[10px]"></i></button>`
+            : '<div class="mt-2 text-[10px] text-emerald-700"><i class="fa-solid fa-circle-check mr-1"></i>Nothing is waiting for your action.</div>';
+        }
+        box.innerHTML = `<div class="text-[10px] uppercase tracking-wider text-gray-400">Signed in as</div>
+          <div class="font-semibold text-gray-800 truncate" title="${esc(this.userFullName || '')}">${esc(this.userFullName || '—')}</div>
+          <div class="text-[10px] text-gray-500">${esc(this.role || '')}</div>${tasks}`;
+      }
+
       renderRegistry() {
+        this.renderSidebarStatus();
         const tbody = document.getElementById('ledger-table-body');
         if (!tbody) return;
         const term = (document.getElementById('registry-search').value || '').toLowerCase().trim();
@@ -5640,27 +5619,19 @@
           } else if (this.roleKey === 'admin') {
             actHtml = '<span class="text-[10px] text-gray-400 whitespace-nowrap">Read-only</span>';
           }
-          // Phase 3 Step 3: Edit button (display only; the server decides who may edit)
-          const editHtml = this.canShowEdit(r)
-            ? `<button type="button" onclick="window.workspaceManager.editProcurement('${r.id}')" class="inline-flex items-center gap-1.5 bg-white border border-[#A60E0D] text-[#A60E0D] hover:bg-red-50 px-2.5 py-1 rounded-md text-[10px] font-bold uppercase tracking-wide cursor-pointer whitespace-nowrap"><i class="fa-solid fa-pen"></i>Edit</button>`
-            : '';
-          // Archive stage: Archive button (display only; the server decides who may archive which record)
-          const archiveHtml = this.canShowArchive(r)
-            ? `<button type="button" onclick="window.workspaceManager.archiveProcurement('${r.id}')" class="inline-flex items-center gap-1.5 bg-white border border-gray-400 text-gray-600 hover:bg-gray-100 px-2.5 py-1 rounded-md text-[10px] font-bold uppercase tracking-wide cursor-pointer whitespace-nowrap"><i class="fa-solid fa-box-archive"></i>Archive</button>`
-            : '';
-          const docsHtml = `<button type="button" onclick="window.workspaceManager.openDocuments('${r.id}')" title="Documents" class="inline-flex items-center gap-1.5 bg-white border border-gray-300 text-gray-600 hover:bg-gray-100 px-2.5 py-1 rounded-md text-[10px] font-bold uppercase tracking-wide cursor-pointer whitespace-nowrap"><i class="fa-solid fa-paperclip"></i>Docs</button>`;
-          const extraHtml = docsHtml + editHtml + archiveHtml;
+          // Secondary actions (Documents / Edit / Archive) live in the "more" menu; only the next workflow step stays on the row.
+          const moreHtml = `<button type="button" onclick="window.workspaceManager.openRowMenu(event, '${r.id}')" title="More actions" aria-label="More actions" aria-haspopup="menu" class="inline-flex items-center justify-center w-7 h-7 rounded-md border border-gray-300 bg-white text-gray-500 hover:bg-gray-100 hover:text-gray-800 cursor-pointer"><i class="fa-solid fa-ellipsis-vertical"></i></button>`;
           const bidderHtml = r.bidder
             ? `<div class="font-semibold text-gray-800">${esc(r.bidder)}</div><div class="text-[10px] text-gray-400 font-mono">${r.bidAmount ? esc(peso(r.bidAmount)) : ''}${r.bids ? ' • ' + r.bids + ' bid' + (r.bids > 1 ? 's' : '') : ''}</div>`
             : '<span class="text-gray-400">Not yet determined</span>';
-          return `<tr class="hover:bg-gray-50 transition ${r.fresh ? 'bg-red-50/40' : ''}">
+          return `<tr onclick="window.workspaceManager.rowClick(event, '${r.id}')" title="Click to view the project details" class="hover:bg-gray-50 transition cursor-pointer ${r.fresh ? 'bg-red-50/40' : ''}">
             <td class="px-4 py-3 font-mono text-[#A60E0D] font-bold whitespace-nowrap align-top">${esc(r.id)}${r.demo ? '<div class="mt-1"><span class="demo-pill">Unsaved demo</span></div>' : ''}</td>
             <td class="px-4 py-3 align-top min-w-[220px]"><div class="font-medium text-gray-900 leading-snug">${esc(r.title)}</div><div class="text-[10px] text-gray-400 mt-0.5">${esc(r.category)} • ${esc(r.mode)}</div></td>
             <td class="px-4 py-3 text-gray-500 align-top">${esc(r.unit)}</td>
             <td class="px-4 py-3 font-mono text-gray-900 text-right whitespace-nowrap align-top">${esc(peso(r.abc))}</td>
             <td class="px-4 py-3 align-top min-w-[160px]">${bidderHtml}</td>
             <td class="px-4 py-3 align-top"><span class="inline-block border px-2 py-0.5 rounded text-[10px] font-bold whitespace-nowrap ${STATUS_STYLE[r.status] || ''}">${esc(r.status)}</span>${r.resolution ? `<div class="text-[10px] text-gray-400 mt-1 whitespace-nowrap">${esc(r.resolution)}</div>` : ''}</td>
-            <td class="px-4 py-3 text-right align-top">${extraHtml ? `<div class="flex flex-wrap justify-end gap-1.5">${extraHtml}${actHtml}</div>` : actHtml}</td>
+            <td class="px-4 py-3 text-right align-top"><div class="flex items-center justify-end gap-1.5">${actHtml}${moreHtml}</div></td>
           </tr>`;
         }).join('') : `<tr><td colspan="7" class="px-4 py-8 text-center text-gray-400">No registry items match the current filter.</td></tr>`;
 
@@ -5679,6 +5650,107 @@
       }
 
       findItem(id) { return this.registry.find(r => r.id === id); }
+
+      /* ===== Row "more actions" menu (Documents / Edit / Archive) ===== */
+      openRowMenu(ev, id) {
+        ev.stopPropagation();
+        const it = this.findItem(id);
+        if (!it) return;
+        const wasOpenFor = this._rowMenuFor;
+        this.closeRowMenu();
+        if (wasOpenFor === id) return;                       // second click on the same button closes it
+        const items = [['openDocuments', 'fa-paperclip', 'Documents', '']];
+        if (this.canShowEdit(it)) items.push(['editProcurement', 'fa-pen', 'Edit record', '']);
+        if (this.canShowArchive(it)) items.push(['archiveProcurement', 'fa-box-archive', 'Archive', 'text-red-700']);
+        const menu = document.createElement('div');
+        menu.id = 'row-menu';
+        menu.setAttribute('role', 'menu');
+        menu.className = 'fixed z-[60] min-w-[160px] bg-white border border-gray-200 rounded-lg shadow-lg py-1 text-xs';
+        menu.innerHTML = items.map(([fn, icon, label, tone]) =>
+          `<button type="button" role="menuitem" data-fn="${fn}" class="w-full text-left px-3 py-2 flex items-center gap-2 hover:bg-gray-50 cursor-pointer ${tone || 'text-gray-700'}"><i class="fa-solid ${icon} w-4 text-center"></i>${label}</button>`).join('');
+        menu.addEventListener('click', e => {
+          const btn = e.target.closest('button[data-fn]');
+          if (!btn) return;
+          this.closeRowMenu();
+          this[btn.dataset.fn](id);
+        });
+        document.body.appendChild(menu);
+        const r = ev.currentTarget.getBoundingClientRect();
+        const mh = menu.offsetHeight, mw = menu.offsetWidth;
+        const top = r.bottom + 4 + mh > window.innerHeight ? Math.max(8, r.top - mh - 4) : r.bottom + 4;
+        menu.style.top = top + 'px';
+        menu.style.left = Math.max(8, Math.min(r.right - mw, window.innerWidth - mw - 8)) + 'px';
+        this._rowMenuFor = id;
+        if (!this._rowMenuBound) {
+          this._rowMenuBound = true;
+          document.addEventListener('click', e => { if (!e.target.closest('#row-menu')) this.closeRowMenu(); });
+          document.addEventListener('keydown', e => { if (e.key === 'Escape') this.closeRowMenu(); });
+          window.addEventListener('resize', () => this.closeRowMenu());
+          window.addEventListener('scroll', () => this.closeRowMenu(), true);
+        }
+      }
+
+      closeRowMenu() {
+        const m = document.getElementById('row-menu');
+        if (m) m.remove();
+        this._rowMenuFor = null;
+      }
+
+      /* ===== Project details (click a row of the Procurement Registry) ===== */
+      rowClick(ev, id) {
+        if (ev.target.closest('button, a, input, select, label')) return;   // the row's own buttons keep working
+        if (window.getSelection && String(window.getSelection())) return;   // allow selecting text to copy
+        this.openProjectDetails(id);
+      }
+
+      async openProjectDetails(id) {
+        const it = this.findItem(id);
+        if (!it) return;
+        const field = (label, value) => `<div class="min-w-0"><div class="text-[10px] font-bold uppercase tracking-wider text-gray-500">${label}</div><div class="text-xs text-gray-900 break-words mt-0.5">${value || '<span class="text-gray-400">Not recorded</span>'}</div></div>`;
+        const body = `
+          <div class="flex flex-wrap items-start justify-between gap-2">
+            <div class="text-sm font-bold text-gray-900 leading-snug min-w-0">${esc(it.title)}</div>
+            <span class="inline-block border px-2 py-0.5 rounded text-[10px] font-bold whitespace-nowrap ${STATUS_STYLE[it.status] || ''}">${esc(it.status)}</span>
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-3">
+            ${field('Reference no.', '<span class="font-mono font-bold text-[#A60E0D]">' + esc(it.id) + '</span>')}
+            ${field('End-user unit', esc(it.unit))}
+            ${field('Approved budget (ABC)', '<span class="font-mono">' + esc(peso(it.abc)) + '</span>')}
+            ${field('Mode of procurement', esc(it.mode))}
+            ${field('Category', esc(it.category))}
+            ${field('Target implementation', esc(it.timeline))}
+          </div>
+          <div id="pd-flow" class="text-[11px] text-gray-500">Loading the recorded steps...</div>`;
+        this.openModal({ title: 'Project details', subtitle: id, body, confirmText: 'Close', wide: true, hideCancel: true, onConfirm: () => true });
+        if (it.demo) { document.getElementById('pd-flow').textContent = 'This is an unsaved demonstration record; it has no saved steps.'; return; }
+        const wf = await this.loadWorkflow(id);
+        const box = document.getElementById('pd-flow');
+        if (!box) return;                                   // the window was closed meanwhile
+        if (!wf) { box.innerHTML = '<div class="text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">The recorded steps could not be loaded.</div>'; return; }
+        const kv = (label, value) => `<div><span class="text-gray-500">${label}:</span> <span class="text-gray-900 font-medium">${value || '<span class="text-gray-400">-</span>'}</span></div>`;
+        const step = (done, title, inner) => `<div class="flex gap-3">
+            <div class="shrink-0 mt-0.5 w-5 h-5 rounded-full flex items-center justify-center text-[10px] ${done ? 'bg-emerald-100 text-emerald-700' : 'bg-gray-100 text-gray-400'}"><i class="fa-solid ${done ? 'fa-check' : 'fa-minus'}"></i></div>
+            <div class="min-w-0 flex-1 pb-3"><div class="text-xs font-bold ${done ? 'text-gray-800' : 'text-gray-400'}">${title}</div>${inner}</div></div>`;
+        const n = wf.notice, rs = wf.resolution, aw = wf.award, bids = wf.bids || [];
+        const abc = wf.procurement.abc;
+        const bidTable = bids.length ? `<div class="mt-1.5 border border-gray-200 rounded-lg overflow-hidden"><table class="w-full text-[11px]">
+            <thead class="bg-gray-50 text-gray-500 text-[10px] uppercase tracking-wider"><tr><th class="px-2 py-1 text-left">Rank</th><th class="px-2 py-1 text-left">Bidder</th><th class="px-2 py-1 text-right">Bid amount</th></tr></thead>
+            <tbody class="divide-y divide-gray-100">${bids.map(b => `<tr class="${rs && rs.recommendedBidId === b.bidId ? 'bg-emerald-50/60' : ''}"><td class="px-2 py-1 font-mono">${b.rank}</td><td class="px-2 py-1">${esc(b.supplier)}${rs && rs.recommendedBidId === b.bidId ? ' <span class="text-[10px] font-bold text-emerald-700">recommended</span>' : ''}</td><td class="px-2 py-1 text-right font-mono">${esc(peso(b.amount))}</td></tr>`).join('')}</tbody></table></div>` : '';
+        const saving = aw && abc ? abc - aw.amount : null;
+        box.innerHTML = `<div class="border-t border-gray-100 pt-3 mt-1">
+          <div class="text-[10px] font-bold uppercase tracking-wider text-gray-500 mb-2">Recorded steps</div>
+          ${step(true, 'Purchase request encoded', '')}
+          ${step(!!n, n ? 'Notice posted (' + esc(n.noticeType) + ')' : 'Notice not yet posted',
+            n ? `<div class="text-[11px] mt-0.5 space-y-0.5">${kv('PhilGEPS reference', esc(n.philgepsRef))}${kv('Published', esc(n.publishedDate))}${kv('Bid deadline', esc(n.deadline))}</div>` : '')}
+          ${step(bids.length > 0, bids.length ? bids.length + ' bid' + (bids.length > 1 ? 's' : '') + ' recorded' : 'No bids recorded', bidTable)}
+          ${step(!!rs, rs ? 'BAC resolution' : 'No BAC resolution yet',
+            rs ? `<div class="text-[11px] mt-0.5 space-y-0.5">${kv('Resolution no.', esc(rs.resolutionNo))}${kv('Basis', esc(rs.basis))}${kv('Date', esc(rs.date))}${kv('Post-qualification', rs.postQualificationDone ? 'Done' : 'Not recorded')}</div>` : '')}
+          ${step(!!aw, aw ? 'Notice of Award' : 'No Notice of Award yet',
+            aw ? `<div class="text-[11px] mt-0.5 space-y-0.5">${kv('NOA no.', esc(aw.noaNo))}${kv('Awardee', esc(aw.supplier))}${kv('Award date', esc(aw.awardDate))}${kv('Awarded amount', '<span class="font-mono">' + esc(peso(aw.amount)) + '</span>')}${saving != null ? kv('Below the ABC by', '<span class="font-mono">' + esc(peso(saving)) + '</span>') : ''}</div>` : '')}
+          ${step(!!(aw && aw.contractNo), aw && aw.contractNo ? 'Contract recorded' : 'No contract recorded',
+            aw && aw.contractNo ? `<div class="text-[11px] mt-0.5 space-y-0.5">${kv('Contract no.', esc(aw.contractNo))}${kv('Contract date', esc(aw.contractDate))}</div>` : '')}
+        </div>`;
+      }
 
 
       /* ===== Documents (backend/documents_api.py) ===== */
@@ -5916,16 +5988,12 @@
         const ids = ['dash-kpis', 'dash-stages', 'dash-timeliness', 'dash-followup', 'dash-suppliers', 'dash-monthly', 'dash-flags', 'dash-health', 'dash-closing', 'dash-recent'];
         if (!d || d.error) {
           ids.forEach(i => { el(i).innerHTML = ''; });
-          el('dash-fy').textContent = d && d.error ? 'Figures not loaded' : 'Sign in to load figures';
-          el('dash-status').querySelector('span').textContent = d && d.error
-            ? 'The dashboard figures could not be loaded from the server. Try again in a moment.'
-            : 'Figures are computed from the City procurement records in the database. Sign in to load them.';
+          el('dash-fy').textContent = d && d.error ? 'Figures not loaded - click to retry' : 'Sign in to load figures';
           return;
         }
         const k = d.kpis;
         const pesoShort = v => v >= 1e6 ? '₱' + (v / 1e6).toFixed(2) + 'M' : peso(v);
         el('dash-fy').textContent = 'FY ' + (d.fiscalYear || '—') + ' • as of ' + d.generatedAt;
-        el('dash-status').querySelector('span').innerHTML = 'Computed from the City procurement records in the database (sample and encoded records). PhilGEPS reference data of other agencies is not counted. <button type="button" onclick="window.workspaceManager.loadDashboard()" class="underline font-semibold text-[#A60E0D] cursor-pointer">Refresh</button>';
         const tile = (label, icon, value, note) => `<div class="bg-white border border-gray-200 p-4 rounded-xl shadow-sm min-w-0">
             <div class="flex justify-between items-start gap-2"><span class="text-[11px] font-semibold uppercase tracking-wide text-gray-500 leading-tight">${label}</span><i class="fa-solid ${icon} text-[#A60E0D] shrink-0"></i></div>
             <div class="text-2xl sm:text-3xl font-extrabold mt-2 text-gray-900">${value}</div>
@@ -5985,13 +6053,24 @@
           : '<li class="text-[11px] text-gray-400">No indicators for review.</li>';
 
         const h = d.health;
-        const bar = (label, note, v) => `<div><div class="flex items-start justify-between gap-3"><div class="min-w-0"><div class="text-xs font-bold text-gray-800">${label}</div><div class="text-[11px] text-gray-500">${note}</div></div>
-          <div class="text-lg font-extrabold text-gray-900 shrink-0">${v == null ? '—' : v + '%'}</div></div>
-          <div class="mt-2 h-1.5 bg-gray-100 rounded-full overflow-hidden"><div class="h-full bg-[#A60E0D] rounded-full" style="width:${v || 0}%"></div></div></div>`;
-        el('dash-health').innerHTML = bar('Graph audit traceability', 'Awards linked to their winning bid and BAC resolution', h.traceability)
-          + bar('Contracts recorded', 'Awarded projects with a contract on record', h.contractsRecorded)
-          + bar('PhilGEPS references', 'Posted notices with a PhilGEPS reference no.', h.philgepsRefs)
-          + bar('Award documents on file', h.documents == null ? 'Notice of Award + contract uploaded (needs the documents table)' : 'Awarded projects with the NOA and contract uploaded', h.documents);
+        const gap = (label, item) => {
+          if (!item || !item.total) return `<div><div class="text-xs font-bold text-gray-800">${label}</div><div class="text-[11px] text-gray-400">Nothing to check yet.</div></div>`;
+          const done = item.total - item.missing.length;
+          const ok = !item.missing.length;
+          return `<div>
+            <div class="flex items-start justify-between gap-3"><div class="text-xs font-bold text-gray-800">${label}</div>
+              <div class="text-xs font-bold shrink-0 ${ok ? 'text-emerald-700' : 'text-amber-700'}">${done} of ${item.total}</div></div>
+            <div class="text-[10px] text-gray-500">${esc(item.note)}</div>
+            <div class="mt-1.5 h-1.5 bg-gray-100 rounded-full overflow-hidden"><div class="h-full ${ok ? 'bg-emerald-600' : 'bg-amber-500'} rounded-full" style="width:${done / item.total * 100}%"></div></div>
+            ${ok ? '<div class="mt-1 text-[11px] text-emerald-700"><i class="fa-solid fa-circle-check mr-1"></i>Complete</div>'
+              : `<ul class="mt-1.5 space-y-0.5">${item.missing.slice(0, 5).map(m => `<li class="text-[11px] text-gray-700 truncate" title="${esc(m.title)}"><span class="font-mono font-semibold text-[#A60E0D] mr-1">${esc(m.id)}</span>${esc(m.title)}</li>`).join('')}${item.missing.length > 5 ? `<li class="text-[10px] text-gray-400">+${item.missing.length - 5} more</li>` : ''}</ul>`}
+          </div>`;
+        };
+        el('dash-health').innerHTML = gap('Contracts recorded', h.contracts)
+          + gap('PhilGEPS reference numbers', h.philgeps)
+          + (h.documents === undefined || h.documentsList === null
+              ? '<div><div class="text-xs font-bold text-gray-800">Award documents on file</div><div class="text-[11px] text-gray-400">Document management is not installed yet.</div></div>'
+              : gap('Award documents on file', h.documentsList));
 
         el('dash-closing').innerHTML = t.closingSoon.length ? t.closingSoon.map(c => `
           <li class="text-[11px] flex justify-between gap-2 border-b border-gray-100 pb-1.5"><span class="min-w-0"><span class="font-mono font-bold text-[#A60E0D] mr-1">${esc(c.id)}</span>${esc(c.title)}</span>
@@ -6267,6 +6346,9 @@
         document.getElementById('modal-body').innerHTML = cfg.body;
         const confirmBtn = document.getElementById('modal-confirm');
         confirmBtn.textContent = cfg.confirmText || 'Confirm';
+        document.getElementById('modal-dialog').classList.toggle('max-w-lg', !cfg.wide);
+        document.getElementById('modal-dialog').classList.toggle('max-w-2xl', !!cfg.wide);
+        document.getElementById('modal-cancel').classList.toggle('hidden', !!cfg.hideCancel);
         confirmBtn.disabled = false;                     // Phase 3: a previous dialog may have disabled it
         confirmBtn.classList.remove('opacity-60', 'cursor-not-allowed');
         const err = document.getElementById('modal-error');
@@ -6424,6 +6506,7 @@
             <td class="px-3 py-2 whitespace-nowrap font-mono text-[10px]">${esc(u.lastLoginAt || '—')}</td>
             <td class="px-3 py-2 text-right whitespace-nowrap space-x-1">
               <button type="button" onclick="window.workspaceManager.openAccountForm(${u.userId})" class="${btn} border-gray-300 text-gray-700 hover:bg-gray-50"><i class="fa-solid fa-pen"></i>Edit</button>
+              ${u.isYou || u.status === 'Disabled' ? '' : `<button type="button" onclick="window.workspaceManager.confirmIssueTempPassword(${u.userId})" class="${btn} border-[#A60E0D]/40 text-[#A60E0D] hover:bg-red-50"><i class="fa-solid fa-key"></i>Reset password</button>`}
               ${u.isYou ? '' : (u.status === 'Disabled'
                 ? `<button type="button" onclick="window.workspaceManager.setAccountEnabled(${u.userId}, true)" class="${btn} border-emerald-300 text-emerald-700 hover:bg-emerald-50"><i class="fa-solid fa-user-check"></i>Enable</button>`
                 : `<button type="button" onclick="window.workspaceManager.setAccountEnabled(${u.userId}, false)" class="${btn} border-red-300 text-red-700 hover:bg-red-50"><i class="fa-solid fa-user-slash"></i>Disable</button>`)}
@@ -6629,8 +6712,15 @@
         const btn = document.getElementById('neo4j-verify-btn');
         if (btn.disabled) return;
         btn.disabled = true; btn.classList.add('opacity-60');
-        out.textContent = 'Comparing Neo4j with MariaDB (read-only)...';
+        out.textContent = 'Checking the Neo4j connection...';
         try {
+          const hr = await fetch('/api/graph/neo4j/health', { credentials: 'same-origin' });
+          const hd = await hr.json().catch(() => ({}));
+          if (!hr.ok) {
+            out.innerHTML = `<span class="text-red-700 font-semibold"><i class="fa-solid fa-circle-xmark mr-1"></i>Neo4j is not reachable.</span> ${esc(hd.message || 'Check that Neo4j Desktop is running.')}`;
+            return;
+          }
+          out.textContent = 'Connected. Comparing Neo4j with MariaDB (read-only)...';
           const response = await fetch('/api/graph/neo4j/verify', { credentials: 'same-origin' });
           const data = await response.json().catch(() => ({}));
           const v = data.verification || {};
@@ -6847,9 +6937,9 @@
         try {
           const records = await this.fetchSavedRecords('/api/procurements', true);
           if (!records) return;
-          const rows = [['Supplier', 'Procurements Participated', 'Contracts Awarded', 'Total Awarded (PHP)', 'Cross-Reference Note (rules not implemented yet)']];
+          const rows = [['Supplier', 'Procurements Participated', 'Contracts Awarded', 'Total Awarded (PHP)']];
           this.supplierAggregate(records).forEach(s => {
-            rows.push([s.name, s.bids, s.awards.length, s.total.toFixed(2), '']);
+            rows.push([s.name, s.bids, s.awards.length, s.total.toFixed(2)]);
           });
           this.downloadCSV('Supplier_Contract_Frequency.csv', rows);
           const note = this.demoExportNote();

@@ -377,6 +377,9 @@ check("supplier concentration: Astra 100%", db["suppliers"][0]["name"] == "Astra
 check("traceability 100% and contracts 100%", db["health"]["traceability"] == 100.0 and db["health"]["contractsRecorded"] == 100.0,
       db["health"])
 check("documents completeness is None while the table is missing", db["health"]["documents"] is None, db["health"])
+check("missing lists: contract recorded, no list of missing documents before installation",
+      db["health"]["contracts"] == {"total": 1, "note": "Awarded projects with a contract recorded", "missing": []}
+      and db["health"]["documentsList"] is None and db["health"]["philgeps"]["missing"] == [], db["health"])
 check("recent activity listed", len(db["recent"]) > 0)
 # follow-up: post+bid a record whose deadline is long past and leave it in evaluation
 with sqlite3.connect(DB_FILE) as c:
@@ -511,7 +514,10 @@ search = sec.get("/api/documents?q=Astra").get_json()
 check("library search by title", [x["documentId"] for x in search["documents"]] == [noa_id], search)
 check("library filter by type", [x["documentId"] for x in sec.get("/api/documents?type=Contract").get_json()["documents"]] == [con_id])
 db = sec.get("/api/dashboard").get_json()
-check("dashboard: award documents 100% (NOA + contract on file)", db["health"]["documents"] == 100.0, db["health"])
+check("dashboard: award documents 100% (NOA + contract on file)", db["health"]["documents"] == 100.0
+      and db["health"]["documentsList"]["missing"] == [], db["health"])
+check("dashboard: posted notice without PhilGEPS ref is listed", [m["id"] for m in db["health"]["philgeps"]["missing"]] == ["SR-2027-001"],
+      db["health"]["philgeps"])
 r = sec.post(f"/api/documents/{noa_id}/remove", json={"reason": "no"}, headers=H)
 check("removal needs a reason of 5+ characters", r.status_code == 400)
 r = sec.post(f"/api/documents/{noa_id}/remove", json={"reason": "Wrong file uploaded"}, headers=H)

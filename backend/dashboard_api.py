@@ -260,12 +260,26 @@ def build_dashboard(cur, today=None):
                 "ORDER BY notice_id")
     last_ref = {r["procurement_id"]: r["philgeps_ref"] for r in refs}
     with_ref = sum(1 for pid in posted_ids if last_ref.get(pid))
-    docs = _document_completeness(cur, awarded_ids)
+    docs, docs_missing = _document_completeness(cur, awarded_ids)
+
+    def item(pid):
+        return {"id": procs[pid]["reference_no"], "title": procs[pid]["title"]}
+
+    def by_ref(pids):
+        return sorted((item(pid) for pid in pids), key=lambda x: x["id"])
     health = {
         "traceability": pct(traced, len(awarded_ids)),
         "contractsRecorded": pct(with_contract, len(awarded_ids)),
         "philgepsRefs": pct(with_ref, len(posted_ids)),
         "documents": docs,
+        # What is still missing, by project (the dashboard lists these so staff know what to fix)
+        "contracts": {"total": len(awarded_ids), "note": "Awarded projects with a contract recorded",
+                      "missing": by_ref(pid for pid in awarded_ids if latest_award[pid]["contract_id"] is None)},
+        "philgeps": {"total": len(posted_ids), "note": "Posted notices with a PhilGEPS reference no.",
+                     "missing": by_ref(pid for pid in posted_ids if not last_ref.get(pid))},
+        "documentsList": (None if docs_missing is None else
+                          {"total": len(awarded_ids), "note": "Awarded projects with the Notice of Award and the contract uploaded",
+                           "missing": by_ref(docs_missing)}),
     }
 
     # ---- Monthly awards
@@ -296,21 +310,21 @@ def build_dashboard(cur, today=None):
 
 
 def _document_completeness(cur, awarded_ids):
-    """Share of awarded procurements with a Notice of Award and a contract document on file.
-    None when the documents table is not installed yet (deploy/migrations/001_procurement_documents.sql)."""
+    """(percentage, missing procurement ids) for awarded procurements with a Notice of Award and a contract
+    document on file. (None, None) when the documents table is not installed yet (migrate_documents.py)."""
     if not awarded_ids:
-        return None
+        return None, []
     try:
         cur.execute("SELECT procurement_id, doc_type FROM procurement_documents WHERE deleted_at IS NULL "
                     "AND procurement_id IN (" + ", ".join(["%s"] * len(awarded_ids)) + ")", tuple(awarded_ids))
         rows = cur.fetchall()
     except Exception:
-        return None
+        return None, None
     have = defaultdict(set)
     for r in rows:
         have[r["procurement_id"]].add(r["doc_type"])
-    complete = sum(1 for pid in awarded_ids if {"Notice of Award", "Contract"} <= have[pid])
-    return round(complete / len(awarded_ids) * 100, 1)
+    missing = [pid for pid in awarded_ids if not {"Notice of Award", "Contract"} <= have[pid]]
+    return round((len(awarded_ids) - len(missing)) / len(awarded_ids) * 100, 1), missing
 
 
 @dashboard_bp.route("/api/dashboard", methods=["GET"])
