@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="description" content="Knowledge Graph Procurement System - Santa Rosa City. Bids and Awards Committee (BAC) Transparency Portal." />
+  <meta name="description" content="Knowledge Graph-Based Procurement Monitoring and Supplier Visualization System - City Government of Santa Rosa, Laguna. Bids and Awards Committee (BAC)." />
   <title>Knowledge Graph Procurement System - Santa Rosa City</title>
   <script src="/vendor/tailwind/tailwind-play.js"></script>
   <link rel="stylesheet" href="/vendor/fontawesome/css/all.min.css" />
@@ -78,20 +78,37 @@
 </head>
 <body class="bg-gray-50 text-gray-800 antialiased selection:bg-[#A60E0D] selection:text-white">
 
+  <!-- Shared logo: a gold-ringed red seal with a three-arch gateway (replaces the plain "SR" box) -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+    <symbol id="sr-logo" viewBox="0 0 64 64">
+      <circle cx="32" cy="32" r="30" fill="#A60E0D" stroke="#F2E503" stroke-width="3"/>
+      <circle cx="32" cy="32" r="25" fill="none" stroke="#F2E503" stroke-opacity=".45" stroke-width="1"/>
+      <path d="M14 46V31a18 18 0 0 1 36 0v15" fill="none" stroke="#F2E503" stroke-width="3.2" stroke-linecap="round"/>
+      <path d="M22 46V33a10 10 0 0 1 20 0v13" fill="none" stroke="#F2E503" stroke-width="3.2" stroke-linecap="round"/>
+      <path d="M10 46h44" stroke="#F2E503" stroke-width="3.2" stroke-linecap="round"/>
+      <circle cx="32" cy="17.5" r="2.2" fill="#F2E503"/>
+    </symbol>
+  </svg>
+
   <!-- ==================== AUTHENTICATION SCREEN ==================== -->
   <div id="auth-screen" class="min-h-screen flex items-center justify-center bg-gradient-to-br from-gray-100 to-red-50/60 p-4 relative">
     <div class="absolute inset-0 opacity-30 bg-[radial-gradient(#cbd5e1_1px,transparent_1px)] [background-size:24px_24px]"></div>
     <div class="w-full max-w-md bg-white border border-gray-200 rounded-2xl p-6 sm:p-8 shadow-xl relative z-10">
-      <div class="text-center space-y-3 mb-7">
-        <div class="inline-flex bg-[#A60E0D] text-[#F2E503] border-2 border-[#F2E503] font-black p-3.5 rounded-2xl shadow-md text-xl tracking-wider">SR</div>
-        <h1 class="text-lg sm:text-xl font-bold tracking-tight text-gray-900">Bids and Awards Committee (BAC) Transparency Portal</h1>
-        <p class="text-xs text-gray-500">Knowledge Graph Procurement System &bull; City Government of Santa Rosa, Laguna</p>
+      <!-- Banner: photo of the Santa Rosa Arch (vendor/images/santa-rosa-arch.jpg) blended into the red gradient at reduced opacity -->
+      <div class="-mx-6 sm:-mx-8 -mt-6 sm:-mt-8 mb-6 rounded-t-2xl overflow-hidden relative bg-gradient-to-b from-[#7a0908] to-[#A60E0D]" style="height:132px">
+        <img src="/vendor/images/santa-rosa-arch.jpg" alt="Santa Rosa Arch" class="absolute inset-0 w-full h-full object-cover opacity-40" style="object-position:50% 22%" onerror="this.style.display='none'">
+        <div class="absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-white to-transparent"></div>
+      </div>
+      <div class="text-center space-y-2 mb-6 -mt-12 relative">
+        <svg class="inline-block w-16 h-16 drop-shadow-md" aria-hidden="true"><use href="#sr-logo"></use></svg>
+        <h1 class="text-base sm:text-lg font-bold tracking-tight text-gray-900 leading-snug">Knowledge Graph-Based Procurement Monitoring and Supplier Visualization System</h1>
+        <p class="text-xs text-gray-500">Bids and Awards Committee (BAC) &bull; City Government of Santa Rosa, Laguna</p>
       </div>
 
       <form id="login-form" onsubmit="event.preventDefault(); window.workspaceManager.handleLogin(event);" class="space-y-4">
         <div id="login-error" class="hidden items-start gap-2 bg-red-50 border border-red-200 text-red-700 p-3 rounded-xl text-xs font-semibold">
           <i class="fa-solid fa-circle-exclamation text-[#A60E0D] text-sm shrink-0 mt-0.5"></i>
-          <span>Invalid username, password or role, or the account is temporarily locked.</span>
+          <span>Incorrect username or password. Check that the Staff Role you selected matches your account.</span>
         </div>
 
         <div>
@@ -115,8 +132,11 @@
         <div>
           <label for="password-field" class="block text-[11px] font-bold uppercase tracking-wider text-gray-600 mb-1.5">Password</label>
           <div class="relative">
-            <input type="password" id="password-field" required autocomplete="current-password" placeholder="••••••••" class="w-full bg-gray-50 border border-gray-300 rounded-xl pl-10 pr-4 py-2.5 text-sm focus:outline-none focus:border-[#A60E0D] focus:bg-white transition" />
+            <input type="password" id="password-field" required autocomplete="current-password" placeholder="••••••••" class="w-full bg-gray-50 border border-gray-300 rounded-xl pl-10 pr-11 py-2.5 text-sm focus:outline-none focus:border-[#A60E0D] focus:bg-white transition" />
             <i class="fa-solid fa-lock absolute left-3.5 top-1/2 -translate-y-1/2 text-xs text-gray-400"></i>
+            <button type="button" id="toggle-password" onclick="window.workspaceManager.togglePasswordVisibility()" aria-label="Show password" aria-pressed="false" title="Show password" class="absolute right-1.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-lg text-gray-400 hover:text-[#A60E0D] hover:bg-gray-100 flex items-center justify-center cursor-pointer transition">
+              <i id="toggle-password-icon" class="fa-solid fa-eye text-sm"></i>
+            </button>
           </div>
           <div class="text-right mt-1.5">
             <button type="button" id="forgot-password-link" onclick="window.workspaceManager.openForgotPassword()" class="text-[11px] font-semibold text-[#A60E0D] hover:underline cursor-pointer">Forgot password?</button>
@@ -149,10 +169,10 @@
         <button id="menu-btn" type="button" onclick="window.workspaceManager.toggleSidebar()" aria-label="Toggle navigation" class="md:hidden w-9 h-9 rounded-lg bg-[#7a0908] text-[#F2E503] flex items-center justify-center shrink-0 cursor-pointer">
           <i class="fa-solid fa-bars"></i>
         </button>
-        <div class="bg-[#F2E503] text-[#A60E0D] font-black rounded-full w-9 h-9 flex items-center justify-center text-xs shadow-inner shrink-0">SR</div>
+        <svg class="w-10 h-10 shrink-0 drop-shadow" aria-hidden="true"><use href="#sr-logo"></use></svg>
         <div class="min-w-0">
-          <h1 class="text-xs sm:text-sm md:text-base font-bold tracking-wide text-white uppercase leading-tight truncate">Knowledge Graph Procurement System</h1>
-          <p class="text-[10px] text-[#F2E503] font-medium tracking-wide truncate">Santa Rosa City &bull; Bids and Awards Committee (BAC) Transparency Portal</p>
+          <h1 class="text-[11px] sm:text-xs md:text-sm font-bold tracking-wide text-white uppercase leading-tight truncate" title="Knowledge Graph-Based Procurement Monitoring and Supplier Visualization System">Knowledge Graph-Based Procurement Monitoring and Supplier Visualization System</h1>
+          <p class="text-[10px] text-[#F2E503] font-medium tracking-wide truncate">City Government of Santa Rosa, Laguna &bull; Bids and Awards Committee (BAC)</p>
         </div>
       </div>
       <div class="flex items-center gap-2 shrink-0">
@@ -333,8 +353,14 @@
                   <input id="form-unit" class="enc-field mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 bg-gray-50 text-xs focus:bg-white focus:outline-none focus:border-[#A60E0D] placeholder:text-gray-400 placeholder:italic" placeholder="e.g. City Engineering Office" autocomplete="off" />
                 </div>
                 <div>
-                  <label for="form-timeline" class="text-[11px] font-bold uppercase tracking-wider text-gray-600">Target Implementation</label>
-                  <input id="form-timeline" class="enc-field mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 bg-gray-50 text-xs focus:bg-white focus:outline-none focus:border-[#A60E0D] placeholder:text-gray-400 placeholder:italic" placeholder="e.g. November 2026 - February 2027" autocomplete="off" />
+                  <span class="text-[11px] font-bold uppercase tracking-wider text-gray-600">Target Implementation</span>
+                  <div class="mt-1 grid grid-cols-2 gap-2">
+                    <label class="block"><span class="sr-only">Start date</span>
+                      <input id="form-tstart" type="date" min="2000-01-01" max="2100-12-31" title="Start date" class="enc-field w-full border border-gray-300 rounded-lg px-3 py-2 bg-gray-50 text-xs focus:bg-white focus:outline-none focus:border-[#A60E0D]" onchange="document.getElementById('form-tend').min = this.value || '2000-01-01'" /></label>
+                    <label class="block"><span class="sr-only">End date</span>
+                      <input id="form-tend" type="date" min="2000-01-01" max="2100-12-31" title="End date" class="enc-field w-full border border-gray-300 rounded-lg px-3 py-2 bg-gray-50 text-xs focus:bg-white focus:outline-none focus:border-[#A60E0D]" /></label>
+                  </div>
+                  <p class="text-[10px] text-gray-400 mt-1">Start date to end date (optional). Pick from the calendar.</p>
                 </div>
                 <div class="md:col-span-2 flex flex-wrap items-center gap-3 pt-2">
                   <button type="submit" id="commit-btn" class="bg-[#A60E0D] hover:bg-[#8a0b0a] active:bg-[#7a0908] text-[#F2E503] px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-wide cursor-pointer transition flex items-center gap-1.5 shadow-sm">
@@ -588,7 +614,7 @@
         <section id="page-public" class="page-view hidden space-y-6">
           <div class="flex flex-col md:flex-row justify-between items-start md:items-center border-b border-gray-200 pb-4 gap-3">
             <div class="min-w-0">
-              <h2 class="text-xl sm:text-2xl font-bold tracking-tight text-gray-900">Public Bids &amp; Transparency Portal</h2>
+              <h2 class="text-xl sm:text-2xl font-bold tracking-tight text-gray-900">Public Procurement Information</h2>
             </div>
             <span class="text-xs bg-emerald-50 border border-emerald-200 text-emerald-800 font-semibold px-3 py-1.5 rounded-lg shadow-sm flex items-center gap-1.5 whitespace-nowrap">
               <i class="fa-solid fa-globe"></i> Open Public Access
@@ -989,6 +1015,41 @@
     const todayISO = () => isoLocal(new Date());
     const addDays = (s, n) => { const d = parseD(s); d.setDate(d.getDate() + n); return isoLocal(d); };
     const nowStamp = () => new Date().toLocaleString('en-US', { month: 'short', day: '2-digit', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+    // Target implementation: stored as text "Nov 15, 2026 to Feb 28, 2027", picked with two calendar fields.
+    const TL_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const validISODate = v => {
+      const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v || ''); if (!m) return false;
+      const y = +m[1], mo = +m[2], d = +m[3], t = new Date(y, mo - 1, d);
+      return y >= 2000 && y <= 2100 && t.getFullYear() === y && t.getMonth() === mo - 1 && t.getDate() === d;
+    };
+    const fmtTL = v => { const [y, m, d] = v.split('-').map(Number); return TL_MONTHS[m - 1] + ' ' + d + ', ' + y; };
+    const timelineText = (a, b) => (a && b ? fmtTL(a) + ' to ' + fmtTL(b) : '');
+    const timelineProblem = (a, b) => {
+      if (!a && !b) return '';                                   // the field is optional
+      if (!a || !b) return 'Target implementation: choose both the start date and the end date, or leave both empty.';
+      if (!validISODate(a) || !validISODate(b)) return 'Target implementation: enter a valid date (use the calendar).';
+      if (b < a) return 'Target implementation: the end date cannot be before the start date.';
+      return '';
+    };
+    const parseTimelineText = t => {
+      const m = /^([A-Z][a-z]{2}) (\d{1,2}), (\d{4}) to ([A-Z][a-z]{2}) (\d{1,2}), (\d{4})$/.exec(t || ''); if (!m) return null;
+      const iso = (mo, d, y) => { const i = TL_MONTHS.indexOf(mo); return i < 0 ? '' : y + '-' + String(i + 1).padStart(2, '0') + '-' + String(d).padStart(2, '0'); };
+      const a = iso(m[1], m[2], m[3]), b = iso(m[4], m[5], m[6]);
+      return validISODate(a) && validISODate(b) ? { start: a, end: b } : null;
+    };
+    // Similar project titles: word overlap and shared letter pairs (cheap enough to run while typing).
+    const normTitle = t => String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+    const titleSimilarity = (a, b) => {
+      a = normTitle(a); b = normTitle(b); if (!a || !b) return 0; if (a === b) return 1;
+      const wa = new Set(a.split(' ')), wb = new Set(b.split(' '));
+      let inter = 0; wa.forEach(w => { if (wb.has(w)) inter++; });
+      const jac = inter / (wa.size + wb.size - inter);
+      const bi = x => { const m = new Map(); for (let i = 0; i < x.length - 1; i++) { const g = x.substr(i, 2); m.set(g, (m.get(g) || 0) + 1); } return m; };
+      const ma = bi(a), mb = bi(b); let sh = 0, ta = 0, tb = 0;
+      ma.forEach((n, g) => { ta += n; if (mb.has(g)) sh += Math.min(n, mb.get(g)); }); mb.forEach(n => { tb += n; });
+      const dice = (ta + tb) ? (2 * sh) / (ta + tb) : 0;
+      return Math.max(jac, dice);
+    };
     const parseAmount = v => { const n = Number(String(v).replace(/[₱,\s]/g, '')); return Number.isFinite(n) ? n : NaN; };
 
     /* ---------- Source records: PhilGEPS Award Notice Abstracts ---------- */
@@ -2229,7 +2290,7 @@
     const ROLE_HELP = {
       'BAC Secretariat': 'Encodes PRs, posts ITB/RFQ notices, logs bids, issues NOAs and prepares the PMR.',
       'BAC Member': 'Reviews bid evaluation packages, inspects graph relationships and logs BAC Resolutions.',
-      'Super Admin': 'Oversees user accounts and system settings. Account management is being connected (Phase 4); Neo4j graph maintenance is planned (Phase 7) and not yet operational.'
+      'Super Admin': 'Oversees user accounts, password resets, system settings and the knowledge graph checks.'
     };
     const STATUS_STYLE = {
       'Pre-Procurement': 'bg-gray-100 border-gray-300 text-gray-700',
@@ -2451,6 +2512,25 @@
         return { ok: response.ok, status: response.status, data };
       }
 
+      togglePasswordVisibility() {
+        const field = document.getElementById('password-field'), btn = document.getElementById('toggle-password');
+        const icon = document.getElementById('toggle-password-icon');
+        const show = field.type === 'password';
+        field.type = show ? 'text' : 'password';
+        icon.className = 'fa-solid ' + (show ? 'fa-eye-slash' : 'fa-eye') + ' text-sm';
+        btn.setAttribute('aria-pressed', show ? 'true' : 'false');
+        btn.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+        btn.title = show ? 'Hide password' : 'Show password';
+        field.focus();
+      }
+
+      clearPasswordField() {
+        const field = document.getElementById('password-field');
+        if (!field) return;
+        field.value = '';
+        if (field.type !== 'password') this.togglePasswordVisibility();   // go back to hidden for the next user
+      }
+
       showLoginError(message) {
         const errorBlock = document.getElementById('login-error');
         errorBlock.querySelector('span').textContent = message;
@@ -2477,13 +2557,17 @@
         try {
           const sentAt = Date.now();                    // before the request: the server starts the session later than this
           const result = await this.postJson('/api/login', { username, password, role });
-          document.getElementById('password-field').value = '';
           if (result.ok && result.data.status === 'password_change_required') {
+            this.clearPasswordField();
             this.promptPasswordChange(result.data.user);
           } else if (result.ok && result.data.status === 'success') {
+            this.clearPasswordField();
             this.completeSignIn(result.data.user, false, sentAt);
           } else {
-            this.showLoginError(result.data.message || 'Invalid username, password or role, or the account is temporarily locked.');
+            // Failed sign-in: keep what the user typed (use the eye button to check it) and say what to do next.
+            this.showLoginError(result.data.message || 'Incorrect username or password. Check that the Staff Role you selected matches your account.');
+            const pf = document.getElementById('password-field');
+            if (pf) { pf.focus(); pf.select(); }
           }
         } catch (error) {
           console.error('Login request failed:', error);
@@ -3180,7 +3264,7 @@
         list.forEach(id => { if (!P[id]) { const t = kgfHash(id) * Math.PI * 2; P[id] = { x: Math.cos(t) * 300, y: Math.sin(t) * 300 }; } });
         const X = new Float64Array(N), Y = new Float64Array(N), AX = new Float64Array(N), AY = new Float64Array(N);
         list.forEach((id, i) => { X[i] = AX[i] = P[id].x; Y[i] = AY[i] = P[id].y; });
-        const rad = list.map(id => { const lw = Math.max(0, ...(this.kgfLines(id).map(l => textW(l, 10.5, 600)))); return Math.max(this.kgfRadius(id) + 8, lw / 2 + 6); });
+        const rad = list.map(id => { const lw = Math.max(0, ...(this.kgfLines(id).map(l => textW(l, 10.5, 600)))); return Math.max(this.kgfRadius(id) + 15, lw / 2 + 13); });   // a little more room so nodes and labels do not overlap
         const fixed = list.map(id => s.fixed.has(id));
         const isRec = id => KGF_ROLE[(KG.byId[id] || {}).type] === 'process';
         const springs = edges.filter(e => idx[e.from] != null && idx[e.to] != null)
@@ -3479,16 +3563,29 @@
         this.selectKG(id, { noScroll: true });
       }
 
+      // Open all / Close all: ignore clicks that would change nothing, and clicks that come while the previous
+      // rearrangement is still settling (spamming them used to keep reshuffling the nodes).
+      kgxBusy() {
+        const now = Date.now();
+        if (this._kgxUntil && now < this._kgxUntil) return true;
+        this._kgxUntil = now + 700;
+        return false;
+      }
       kgxExpandAll() {
         const own = kgfOwnership(KG), s = this.kgfS(), vis = this.kgfVisible().vis;
         let ids = own.projects.map(p => p.id).filter(id => vis.has(id));
-        if (ids.length > 30) { ids = ids.slice(0, 30); this.showToast('Opened the first 30 procurements shown. Use search to find others.', 'warn'); }
+        if (ids.length > 30) ids = ids.slice(0, 30);
+        if (ids.every(id => s.open.has(id))) return;                // already all open: nothing to do
+        if (this.kgxBusy()) return;
+        if (own.projects.filter(p => vis.has(p.id)).length > 30) this.showToast('Opened the first 30 procurements shown. Use search to find others.', 'warn');
         ids.forEach(id => s.open.add(id));
         this.kgT = { k: 1, x: 0, y: 0 };
         this.renderKG();
       }
       kgxCollapseAll() {
         const s = this.kgfS();
+        if (!s.open.size && !s.pins.size && !Object.keys(s.more).length) return;   // already closed
+        if (this.kgxBusy()) return;
         s.open.clear(); s.pins.clear(); s.more = {};
         this.kgT = { k: 1, x: 0, y: 0 };
         this.renderKG();
@@ -4720,12 +4817,16 @@
         const term = document.getElementById('graph-search').value.toLowerCase().trim();
         if (!term) { this.clearSearch(); return; }
         const text = n => (n.label + ' ' + Object.values(n.props).map(v => (Array.isArray(v) ? v.join(' ') : v)).join(' ')).toLowerCase();
-        const hits = KG.nodes.filter(n => text(n).includes(term));
+        // Search only the graph that is open in this tab. Names come first; the other fields (addresses, notes)
+        // are used only when no name matches, so a word like "city" does not pull in every record with a city name.
+        let hits = KG.nodes.filter(n => String(n.label || '').toLowerCase().includes(term));
+        if (!hits.length) hits = KG.nodes.filter(n => text(n).includes(term));
+        const scope = (KG.meta && KG.meta.mode === 'reference') ? ' in the PhilGEPS reference data' : '';
         const msg = document.getElementById('search-result');
         msg.classList.remove('hidden');
         if (!hits.length) {
           msg.className = 'text-[11px] font-semibold text-amber-700';
-          msg.textContent = 'No entity matches "' + term + '". Try a supplier, agency, official, award notice or contract number.';
+          msg.textContent = 'No entity matches "' + term + '"' + scope + '. Try a supplier, agency, official, award notice or contract number.';
           return;
         }
         if (this.kgView !== 'graph') { this.kgView = 'graph'; this.syncViewTabs(); }
@@ -4744,7 +4845,7 @@
         this.selectKG(hits[0].id, { noScroll: true });
         this.centerOnKG(hits[0].id, 1.25);
         msg.className = 'text-[11px] font-semibold text-emerald-700';
-        msg.textContent = hits.length + ' matching ' + (hits.length === 1 ? 'entity' : 'entities') + ' highlighted with their direct links. Showing ' + nodeLabel(hits[0]) + '.';
+        msg.textContent = hits.length + ' matching ' + (hits.length === 1 ? 'entity' : 'entities') + ' highlighted' + scope + ' with their direct links. Showing ' + nodeLabel(hits[0]) + '.';
       }
 
       clearSearch() {
@@ -4789,6 +4890,12 @@
         return state;
       }
 
+      // Registry records whose title is the same as, or very close to, the one being entered (best match first).
+      findSimilarTitles(title) {
+        return this.registry.map(r => ({ r, score: titleSimilarity(title, r.title) }))
+          .filter(x => x.score >= 0.8).sort((a, b) => b.score - a.score).slice(0, 5);
+      }
+
       updateSchemaChecks() {
         const title = document.getElementById('form-title').value.trim();
         const abcRaw = document.getElementById('form-abc').value.trim();
@@ -4802,8 +4909,9 @@
         results.push(this.setCheck('check-abc', abc > 0 ? 'ok' : 'fail', abc > 0 ? peso(abc) : 'Invalid amount'));
         results.push(!mode ? this.setCheck('check-mode', 'fail', 'Not selected')
           : this.setCheck('check-mode', mode === 'Public Bidding' ? 'ok' : 'warn', mode === 'Public Bidding' ? 'Default mode' : 'Needs justification'));
-        const dup = title && this.registry.some(r => r.title.toLowerCase() === title.toLowerCase());
-        results.push(this.setCheck('check-dup', dup ? 'warn' : 'ok', dup ? 'Possible duplicate' : 'No match'));
+        const sim = title ? this.findSimilarTitles(title) : [];
+        results.push(this.setCheck('check-dup', sim.length ? 'warn' : 'ok',
+          sim.length ? (sim[0].score === 1 ? 'Same title exists' : sim.length + ' similar title' + (sim.length === 1 ? '' : 's')) : 'No match'));
         return results;
       }
 
@@ -4814,17 +4922,37 @@
         else this.showToast('Schema check passed: required fields and ABC format conform to the registry schema.', 'ok');
       }
 
+      confirmSimilarTitles(title, sim) {
+        const rows = sim.map(x => `<li class="flex items-start gap-2 py-2"><span class="font-mono text-[11px] font-bold text-[#A60E0D] shrink-0">${esc(x.r.id)}</span>
+          <span class="flex-1 min-w-0"><span class="block text-xs font-semibold text-gray-800 break-words">${esc(x.r.title)}</span>
+          <span class="block text-[10px] text-gray-500">${esc(x.r.unit || '')} · ${esc(x.r.status || '')}</span></span>
+          <span class="text-[10px] font-bold text-amber-700 shrink-0">${x.score === 1 ? 'Same title' : Math.round(x.score * 100) + '% alike'}</span></li>`).join('');
+        this.openModal({
+          title: sim[0].score === 1 ? 'This title is already in the registry' : 'Similar title found',
+          subtitle: 'Check that this is not the same project entered twice',
+          confirmText: 'Save anyway',
+          body: `<p class="text-xs text-gray-700">You are saving <strong class="break-words">${esc(title)}</strong>. The registry already has:</p>
+            <ul class="divide-y divide-gray-100 border border-amber-200 bg-amber-50/60 rounded-lg px-3 mt-2">${rows}</ul>
+            <p class="text-[11px] text-gray-500 mt-2">Choose <strong>Save anyway</strong> only if this is a different project (for example another barangay or phase). Otherwise cancel and check the existing record.</p>`,
+          onConfirm: () => { setTimeout(() => this.appendNewLedgerItem(true), 0); return true; }
+        });
+      }
+
       // After a create / edit / archive / restore: report whether the change reached the knowledge
       // graph (Neo4j) and reload the graph views so the new data is shown.
       afterGraphWrite(data) {
         const g = data && data.graph;
-        if (g && g.message && g.message !== 'No changes.') this.showToast(g.message, g.synced ? 'ok' : 'warn');
+        if (g && g.message && g.message !== 'No changes.') {
+          // A successful graph update is added to the "saved" message that was just shown (one toast, not two).
+          if (g.synced && this._lastOkToast && Date.now() - this._lastOkToast.at < 4000 && this._lastOkToast.span.isConnected) this._lastOkToast.span.textContent += ' ' + g.message;
+          else this.showToast(g.message, g.synced ? 'ok' : 'warn');
+        }
         if (!this.roleKey || this.roleKey === 'public') return;
         this.loadSampleGraph();
         if (this._neo4jState && this._neo4jState !== 'idle') this.loadNeo4jGraph();
       }
 
-      async appendNewLedgerItem() {
+      async appendNewLedgerItem(confirmedSimilar) {
           if (this.roleKey !== 'secretariat') {
               this.showToast('Only the BAC Secretariat can encode new records.', 'warn');
               return;
@@ -4835,12 +4963,21 @@
           const unit = document.getElementById('form-unit').value.trim();
           const mode = document.getElementById('form-mode').value;
           const category = document.getElementById('form-category').value;
-          const timeline = document.getElementById('form-timeline').value.trim();
+          const tStart = document.getElementById('form-tstart').value, tEnd = document.getElementById('form-tend').value;
+          const timeline = timelineText(tStart, tEnd);
 
           if (!title || !unit || !(abc > 0) || !mode || !category) {
               this.updateSchemaChecks();
               this.showToast(!mode || !category ? 'Please select the mode of procurement and the category.' : 'Please complete all required fields and enter a valid ABC.', 'error');
               return;
+          }
+          const tlProblem = timelineProblem(tStart, tEnd);
+          if (tlProblem) { this.showToast(tlProblem, 'error'); return; }
+
+          // Same or very similar title already in the registry: ask before saving (the reference number is new either way).
+          if (confirmedSimilar !== true) {
+              const sim = this.findSimilarTitles(title);
+              if (sim.length) { this.confirmSimilarTitles(title, sim); return; }
           }
 
           const button = document.getElementById('commit-btn');
@@ -4891,11 +5028,12 @@
                   return;
               }
 
-              this.registry.push(item);
+              this.registry.unshift(item);                      // newest record on top, where the user is looking
               this.renderRegistry();
               this.renderPublic();
               this.renderSupplierLookup();
-              document.getElementById('encode-form').reset();   // fields go back to empty (placeholders show again)
+              document.getElementById('encode-form').reset();
+              document.getElementById('form-tend').min = '2000-01-01';   // fields go back to empty (placeholders show again)
               this.updateSchemaChecks();
 
               this.showToast(result.message || item.id + ' saved successfully.', 'ok');
@@ -4964,6 +5102,7 @@
 
       editFormHtml(d) {
         const field = 'mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 bg-gray-50 focus:outline-none focus:border-[#A60E0D]';
+        const tl = parseTimelineText(d.timeline);          // null for older free-text values
         const label = t => `<span class="text-[11px] font-bold uppercase tracking-wider text-gray-600">${t}</span>`;
         const select = (id, selectId, current) => {
           const opts = this.editOptions(selectId);
@@ -4984,8 +5123,14 @@
           </div>
           <label class="block">${label('End-User Unit <span class="text-[#A60E0D]">*</span>')}
             <input id="e-unit" class="e-field ${field}" value="${esc(d.unit)}" /></label>
-          <label class="block">${label('Target Implementation')}
-            <input id="e-timeline" class="e-field ${field}" value="${esc(d.timeline == null ? '' : d.timeline)}" /></label>
+          <div>${label('Target Implementation')}
+            <div class="grid grid-cols-2 gap-3 mt-1">
+              <input id="e-tstart" type="date" min="2000-01-01" max="2100-12-31" title="Start date" value="${esc(tl ? tl.start : '')}" onchange="window.workspaceManager.syncEditTimeline()" class="e-field ${field} !mt-0" />
+              <input id="e-tend" type="date" min="2000-01-01" max="2100-12-31" title="End date" value="${esc(tl ? tl.end : '')}" onchange="window.workspaceManager.syncEditTimeline()" class="e-field ${field} !mt-0" />
+            </div>
+            <input id="e-timeline" type="hidden" class="e-field" value="${esc(d.timeline == null ? '' : d.timeline)}" />
+            ${d.timeline && !tl ? `<p class="text-[11px] text-gray-500 mt-1">Current value: <strong>${esc(d.timeline)}</strong> (older free-text entry). Pick dates to replace it, or leave both empty to keep it.</p>` : '<p class="text-[10px] text-gray-400 mt-1">Start date to end date (optional).</p>'}
+          </div>
           <p class="text-[11px] text-gray-500">Reference number and stage cannot be changed. Every saved change is recorded in the activity log.</p>`;
       }
 
@@ -5000,6 +5145,17 @@
         if (val('e-category') !== d.category) problems.push('Procurement category');
         if (val('e-timeline') !== (d.timeline == null ? '' : d.timeline)) problems.push('Target implementation');
         return problems;
+      }
+
+      // Keep the hidden "e-timeline" value (what is saved) in step with the two date fields.
+      // Both empty keeps an older free-text value; one date alone is refused when saving.
+      syncEditTimeline() {
+        const a = document.getElementById('e-tstart').value, b = document.getElementById('e-tend').value;
+        document.getElementById('e-tend').min = a || '2000-01-01';
+        const hidden = document.getElementById('e-timeline');
+        if (a && b) hidden.value = timelineText(a, b);
+        else if (!a && !b) hidden.value = (this._edit && this._edit.legacyTimeline) || '';
+        else hidden.value = '';
       }
 
       setEditInputsDisabled(disabled) {
@@ -5021,7 +5177,8 @@
         document.getElementById('modal-subtitle').textContent = d.id + ' • ' + d.status;
         const problems = this.editLoadProblems(d);
         if (!problems.length) problems.push(...this.editFieldMismatches(d));
-        this._edit = { id: d.id, version: d.version, stale: false, locked: problems.length > 0 };
+        this._edit = { id: d.id, version: d.version, stale: false, locked: problems.length > 0,
+          legacyTimeline: parseTimelineText(d.timeline) ? '' : (d.timeline || '') };   // older free text is kept when both dates stay empty
         const err = document.getElementById('modal-error');
         err.classList.add('hidden'); err.textContent = '';
         const btn = document.getElementById('modal-confirm');
@@ -5139,6 +5296,8 @@
       async saveProcurementEdit() {
         const st = this._edit;
         const val = id => document.getElementById(id).value;
+        const tlProblem = timelineProblem(val('e-tstart'), val('e-tend'));
+        if (tlProblem) { this.modalError(tlProblem); return; }
         const payload = {
           title: val('e-title').trim(),
           abc: val('e-abc').trim(),                        // sent as text: the server parses the exact amount
@@ -6044,8 +6203,8 @@
           el('dash-monthly').innerHTML = '<p class="text-[11px] text-gray-400">No awards recorded yet.</p>';
         }
 
-        const flagIcon = { single_bid: 'fa-user', not_lowest: 'fa-arrow-down-wide-short', high_share: 'fa-chart-pie', shared_rep: 'fa-people-arrows' };
-        const flagLabel = { single_bid: 'Single bid', not_lowest: 'Not the lowest bid', high_share: 'High supplier share', shared_rep: 'Shared representative' };
+        const flagIcon = { single_bid: 'fa-user', early_award: 'fa-clock', not_lowest: 'fa-arrow-down-wide-short', high_share: 'fa-chart-pie', shared_rep: 'fa-people-arrows' };
+        const flagLabel = { single_bid: 'Single bid', early_award: 'Award before deadline', not_lowest: 'Not the lowest bid', high_share: 'High supplier share', shared_rep: 'Shared representative' };
         el('dash-flags').innerHTML = d.flags.length ? d.flags.map(f => `
           <li class="text-[11px] border border-amber-200 bg-amber-50 rounded-lg px-3 py-2">
             <div class="font-bold text-amber-900"><i class="fa-solid ${flagIcon[f.type] || 'fa-flag'} mr-1"></i>${flagLabel[f.type] || 'For review'}${f.id ? ` • <span class="font-mono">${esc(f.id)}</span>` : ''}</div>
@@ -6131,6 +6290,24 @@
         }
         if (res.status === 409 && data.code === 'wrong_status') {
           this.closeModal(); this.showToast(data.message, 'error'); this.loadRegistry(); return;
+        }
+        if (res.status === 409 && data.code === 'similar_supplier' && !payload.confirmSimilarSuppliers) {
+          // A bidder name is very close to a supplier already on record (probably a typo): let the user decide.
+          const items = (data.similar || []).map(x => `<li class="py-1.5"><span class="block text-[10px] text-gray-500">You typed</span><span class="font-semibold text-gray-800 break-words">${esc(x.entered)}</span>
+            <span class="block text-[10px] text-gray-500 mt-1">Already on record</span><span class="font-semibold text-gray-800 break-words">${esc(x.existing)}</span></li>`).join('');
+          const modalBody = document.getElementById('modal-body');
+          const note = document.createElement('div');
+          note.id = 'similar-supplier-note';
+          note.className = 'mt-3 border border-amber-300 bg-amber-50 rounded-lg p-3 text-xs text-amber-900';
+          note.innerHTML = `<p class="font-bold mb-1"><i class="fa-solid fa-triangle-exclamation mr-1"></i>Possible misspelled bidder name</p>
+            <ul class="divide-y divide-amber-200">${items}</ul>
+            <p class="mt-2 text-[11px]">Correct the name above if it is the same company. If it really is a different company, choose <strong>Continue anyway</strong>.</p>
+            <button type="button" id="similar-continue" class="mt-2 bg-[#A60E0D] text-[#F2E503] px-3 py-1.5 rounded-lg text-[11px] font-bold cursor-pointer">Continue anyway</button>`;
+          const old = document.getElementById('similar-supplier-note'); if (old) old.remove();
+          modalBody.appendChild(note);
+          document.getElementById('similar-continue').onclick = () => this.submitWorkflowStep(id, step, Object.assign({}, payload, { confirmSimilarSuppliers: true }), busyText, idleText);
+          note.scrollIntoView({ block: 'nearest' });
+          return;
         }
         if (data.errors) {
           document.querySelectorAll('#modal-body [data-field]').forEach(el => {
@@ -6279,6 +6456,17 @@
         const p = wf.procurement;
         const res = wf.resolution || {};
         const bid = (wf.bids || []).find(b => b.bidId === res.recommendedBidId) || {};
+        const deadline = (wf.notice && wf.notice.deadline) || '';
+        this._awardDeadline = deadline;
+        const prematureHtml = deadline ? `
+            <div class="border border-gray-200 rounded-lg px-3 py-2 text-[11px] text-gray-600 bg-white">
+              <span class="text-gray-500">Bidding period closed on:</span> <strong>${esc(fmtD(deadline))}</strong>
+              ${wf.notice.biddingClosed ? '' : ' <span class="font-bold text-red-700">(still open)</span>'}</div>
+            <div id="m-premature" class="hidden border border-red-300 bg-red-50 text-red-800 rounded-lg p-3 text-[11px] leading-snug" role="alert">
+              <i class="fa-solid fa-triangle-exclamation mr-1"></i><strong>Premature award.</strong>
+              The Notice of Award cannot be issued, or dated, on or before the submission deadline (${esc(fmtD(deadline))}).
+              Bids are opened only after the bidding period closes and must still be evaluated, post-qualified and recommended by the BAC.
+              Choose a date after the deadline.</div>` : '';
         this.openModal({
           title: 'Issue Notice of Award',
           subtitle: p.id + ' • ' + (res.resolutionNo || ''),
@@ -6290,7 +6478,8 @@
               <div><span class="text-gray-500">Basis:</span> ${esc(res.basis || '')} • ${esc(res.date ? fmtD(res.date) : '')}</div>
             </div>
             ${this.wfInput('m-noa', 'Notice of Award No.', 'data-field="noaNo" maxlength="50" placeholder="e.g. NOA-SR-2026-013"', 'font-mono')}
-            ${this.wfInput('m-adate', 'Award date (HoPE approval)', `type="date" data-field="awardDate" value="${todayISO()}"`)}
+            ${this.wfInput('m-adate', 'Award date (HoPE approval)', `type="date" data-field="awardDate" value="${todayISO()}" oninput="window.workspaceManager.checkAwardDate()" onchange="window.workspaceManager.checkAwardDate()"`)}
+            ${prematureHtml}
             <div class="border-t border-gray-100 pt-3">
               <div class="text-[11px] font-bold text-gray-700 mb-2">Contract (optional now; can be added later)</div>
               <div class="grid grid-cols-2 gap-3">
@@ -6306,11 +6495,28 @@
               contractDate: document.getElementById('m-cdate').value
             };
             if (!payload.noaNo || !payload.awardDate) return this.modalError('Enter the NOA number and award date.');
+            if (this.isPrematureAward(payload.awardDate)) { this.checkAwardDate(); return this.modalError('Premature award: the Notice of Award cannot be dated on or before the submission deadline (' + fmtD(this._awardDeadline) + ').'); }
             if (!!payload.contractNo !== !!payload.contractDate) return this.modalError('Enter both the contract number and the contract date, or leave both empty.');
             this.submitWorkflowStep(id, 'award', payload, 'Issuing...', 'Issue NOA');
             return false;
           }
         });
+        this.checkAwardDate();      // show the warning at once when the bidding period is still open
+      }
+
+      // The award date must be AFTER the day the bidding period closes (the submission deadline); today counts too,
+      // because the bidding period is still open until that day is over.
+      isPrematureAward(awardISO) {
+        const d = this._awardDeadline;
+        return !!(d && awardISO && (awardISO <= d || todayISO() <= d));
+      }
+
+      checkAwardDate() {
+        const box = document.getElementById('m-premature'), input = document.getElementById('m-adate');
+        if (!box || !input) return;
+        const bad = this.isPrematureAward(input.value);
+        box.classList.toggle('hidden', !bad);
+        input.classList.toggle('border-red-500', bad);
       }
 
       recordContract(id) {
@@ -7003,6 +7209,7 @@
           + (isWarn ? ' toast-warn' : '');                   // warnings: larger text, icon and spacing
         if (isWarn) el.setAttribute('role', 'alert');        // screen readers announce warnings
         el.innerHTML = `<i class="toast-icon fa-solid ${styles[1]} mt-0.5 shrink-0"></i><span class="leading-snug">${esc(msg)}</span>`;
+        if (tone === 'ok') this._lastOkToast = { span: el.querySelector('span'), at: Date.now() };
         document.getElementById('toast-stack').appendChild(el);
         const visibleMs = isWarn ? 10000 : 4200;             // warnings stay 10 s; ok / error / info unchanged (4.2 s)
         setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 320); }, visibleMs);

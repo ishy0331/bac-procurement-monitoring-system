@@ -54,6 +54,7 @@ FILE_TYPES = {
     "docx": ("application/vnd.openxmlformats-officedocument.wordprocessingml.document", lambda b: b.startswith(b"PK\x03\x04")),
     "xlsx": ("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", lambda b: b.startswith(b"PK\x03\x04")),
 }
+IMAGE_EXTS = ("png", "jpg", "jpeg")
 NOT_INSTALLED = ("Document management is not installed yet. Ask the administrator to run "
                  "python backend\\migrate_documents.py once (as the MariaDB root user).")
 
@@ -177,7 +178,21 @@ def _check_file(upload):
         raise ValidationError({"file": f"The file is larger than {MAX_UPLOAD_MB} MB."})
     mime, check = FILE_TYPES[ext]
     if not check(data[:16]):
-        raise ValidationError({"file": f"The file content does not look like a .{ext} file."})
+        # Pictures are often saved with the wrong extension (a JPEG named .png, or the other way round).
+        # If the bytes are really another allowed picture type, accept it under its true type.
+        # Everything else (e.g. a .txt renamed to .pdf, or a WebP) is still refused.
+        if ext in IMAGE_EXTS:
+            for real in ("png", "jpg"):
+                if FILE_TYPES[real][1](data[:16]):
+                    ext, mime = real, FILE_TYPES[real][0]
+                    break
+            else:
+                if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+                    raise ValidationError({"file": "This picture is a WebP file renamed to ." + ext +
+                                                   ". Save or export it as a real PNG or JPG and upload again."})
+                raise ValidationError({"file": f"The file content does not look like a .{ext} file."})
+        else:
+            raise ValidationError({"file": f"The file content does not look like a .{ext} file."})
     return name[:255], ext, mime, data
 
 

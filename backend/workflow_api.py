@@ -25,6 +25,7 @@ Rules (the same ones seed.py validates for the sample data):
   * After each committed step the knowledge graph is updated (graph_autosync); a failed sync never undoes a save.
 """
 
+import difflib
 from datetime import date
 from decimal import Decimal
 
@@ -112,6 +113,19 @@ def _latest_resolution(cur, procurement_id):
     return cur.fetchone()
 
 
+def _bidding_deadline(cur, procurement_id):
+    """ISO date of the submission deadline on the latest bid notice (the day the bidding period closes), or None."""
+    notice = _latest_notice(cur, procurement_id)
+    return _day(notice["submission_deadline"]) if notice and notice["submission_deadline"] else None
+
+
+def _premature_message(deadline):
+    pretty = date.fromisoformat(deadline).strftime("%b %d, %Y")
+    return (f"The bidding period closes on {pretty}. A Notice of Award cannot be issued, or dated, on or before the "
+            "submission deadline: bids are opened only after it closes and must still be evaluated, post-qualified "
+            "and recommended by the BAC.")
+
+
 def _ensure_supplier(cur, name, data_source):
     """Find the supplier by match_key within the same data_source, or create it."""
     key = normalize_key(name)
@@ -129,6 +143,25 @@ def _ensure_supplier(cur, name, data_source):
             raise
         cur.execute(sql, (name, key, "", "", "", data_source))
     return cur.lastrowid, name, True
+
+
+SIMILAR_SUPPLIER_RATIO = 0.88
+
+
+def _similar_suppliers(cur, names, data_source):
+    """[(entered name, existing supplier name)] for names that are close to, but not the same as, a known supplier."""
+    cur.execute("SELECT name, match_key FROM suppliers WHERE data_source = %s", (data_source,))
+    known = [(r["name"], r["match_key"]) for r in cur.fetchall() if r["match_key"]]
+    keys = {k for _, k in known}
+    found = []
+    for name in names:
+        key = normalize_key(name)
+        if not key or key in keys:                      # exact (normalised) match: handled as the same supplier
+            continue
+        best = max(((difflib.SequenceMatcher(None, key, k).ratio(), n) for n, k in known), default=(0, None))
+        if best[0] >= SIMILAR_SUPPLIER_RATIO:
+            found.append((name, best[1]))
+    return found
 
 
 def _duplicate_check(cur, table, column, value, label):
@@ -207,6 +240,8 @@ def fetch_workflow(cur, reference):
         "notice": ({"noticeType": notice["notice_type"], "philgepsRef": notice["philgeps_ref"],
                     "publishedDate": _day(notice["published_date"]),
                     "deadline": _day(notice["submission_deadline"]), "bidsReceived": notice["bids_received"],
+                    "biddingClosed": bool(notice["submission_deadline"])
+                                     and _day(notice["submission_deadline"]) < date.today().isoformat(),
                     "count": notice_count} if notice else None),
         "bids": [{"bidId": b["bid_id"], "supplier": b["supplier_name"], "amount": _num(b["bid_amount"]),
                   "rank": b["rank_no"]} for b in bids],
@@ -326,6 +361,14 @@ def record_bids(reference):
         if notice["submission_deadline"] and _day(notice["submission_deadline"]) > date.today().isoformat():
             warnings.append("Bids were recorded before the submission deadline "
                             f"({_day(notice['submission_deadline'])}). Check that this is intended.")
+        # A bidder name that is NOT an exact match of a known supplier but is very close to one (a missing or
+        # wrong letter) is probably a typo that would create a second supplier. Ask the user to confirm first.
+        if payload.get("confirmSimilarSuppliers") is not True:
+            similar = _similar_suppliers(cur, [c[0] for c in cleaned], locked["data_source"])
+            if similar:
+                pairs = "; ".join(f'"{a}" looks like the existing supplier "{b}"' for a, b in similar)
+                raise ApiError(f"Check the bidder names: {pairs}. Nothing was saved.", 409,
+                               code="similar_supplier", similar=[{"entered": a, "existing": b} for a, b in similar])
         order = sorted(range(len(cleaned)), key=lambda i: (cleaned[i][1], i))     # lowest amount = rank 1
         new_suppliers = []
         for rank, i in enumerate(order, start=1):
@@ -441,10 +484,19 @@ def issue_award(reference):
                 or resolution["recommended_bid_id"] is None:
             raise ApiError("There is no BAC resolution recommending an award. Nothing was saved.", 409)
         res_day = _day(resolution["resolution_date"])
+        # Bidding period: bids are received until the submission deadline and opened right after it (RA 9184 IRR
+        # Sec. 29); evaluation, post-qualification, the BAC resolution and the HoPE's approval follow (Sec. 30-37).
+        # So a Notice of Award can never be genuinely issued while the bidding period is still open, nor dated
+        # on or before the deadline day.
+        deadline = _bidding_deadline(cur, locked["procurement_id"])
+        if deadline and date.today().isoformat() <= deadline:
+            raise ApiError(_premature_message(deadline) + " Nothing was saved.", 409, code="bidding_open")
         if award_date and res_day and award_date.isoformat() < res_day:
             errors["awardDate"] = f"The award date cannot be before the BAC resolution ({res_day})."
         if award_date and award_date > date.today():
             errors["awardDate"] = "The award date cannot be in the future."
+        if award_date and deadline and award_date.isoformat() <= deadline and "awardDate" not in errors:
+            errors["awardDate"] = ("Premature award: " + _premature_message(deadline))
         if contract_date and award_date and contract_date < award_date:
             errors["contractDate"] = "The contract date cannot be before the award date."
         if errors:

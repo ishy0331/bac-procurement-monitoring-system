@@ -62,8 +62,10 @@ PASSWORD_MAX_LENGTH = 128
 ROLE_LABELS = {"secretariat": "BAC Secretariat", "member": "BAC Member", "admin": "Super Admin"}
 LABEL_TO_ROLE = {label: key for key, label in ROLE_LABELS.items()}
 
-GENERIC_LOGIN_ERROR = ("Invalid username, password or role, "
-                       "or the account is temporarily locked.")
+# Unknown username, wrong password and wrong role all give this SAME reply, so the form cannot be used
+# to find out which usernames exist (test AUTH-3). A locked account gets its own message (see login()).
+GENERIC_LOGIN_ERROR = ("Incorrect username or password. Check that the Staff Role you selected matches "
+                       "your account.")
 UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 
 # The only endpoints a 'Pending activation' (restricted) session may call.
@@ -142,6 +144,14 @@ def _log(cur, row, action, detail, tone="info"):
                 "VALUES (%s, %s, %s, %s, %s, 'user', %s, %s)",
                 (row["user_id"], actor[:100], action, detail, tone,
                  row["user_id"], request.remote_addr))
+
+
+def _locked_message(locked_until, now_dt):
+    """Tell a locked-out user why they cannot sign in and what to do (no account details are given)."""
+    minutes = max(1, int((locked_until - now_dt).total_seconds() // 60) + 1)
+    return (f"This account is temporarily locked after too many failed sign-in attempts. "
+            f"Try again in about {minutes} minute{'s' if minutes != 1 else ''}, "
+            f"or use Forgot password to ask the Super Admin for help.")
 
 
 def _lock_user_row(cur, *, username=None, user_id=None):
@@ -342,15 +352,23 @@ def login():
             conn.rollback()
             return _json_error(GENERIC_LOGIN_ERROR, 401)
 
-        if row["status"] == "Disabled" or (row["locked_until"] and row["locked_until"] > now_dt):
+        if row["status"] == "Disabled":
             check_password_hash(_DUMMY_HASH, password)        # equal timing
             conn.rollback()
             return _json_error(GENERIC_LOGIN_ERROR, 401)
 
+        if row["locked_until"] and row["locked_until"] > now_dt:
+            check_password_hash(_DUMMY_HASH, password)        # equal timing
+            conn.rollback()
+            return _json_error(_locked_message(row["locked_until"], now_dt), 423, code="account_locked")
+
         password_ok = check_password_hash(row["password_hash"], password)
         if not (password_ok and role_key == row["role"]):
-            _record_failure(cur, row, now_dt)
+            locked = _record_failure(cur, row, now_dt)
             conn.commit()
+            if locked:
+                return _json_error(_locked_message(now_dt + timedelta(minutes=LOCK_MINUTES), now_dt),
+                                   423, code="account_locked")
             return _json_error(GENERIC_LOGIN_ERROR, 401)
 
         cur.execute("UPDATE users SET failed_login_count = 0, locked_until = NULL, "
@@ -532,10 +550,16 @@ def forgot_password():
         if row is None or row["status"] == "Disabled":
             conn.rollback()
             return jsonify({"status": "success", "message": FORGOT_PASSWORD_REPLY})
-        cur.execute("SELECT COUNT(*) AS n FROM activity_log WHERE entity_type = 'user' AND entity_id = %s "
-                    "AND action = %s AND created_at > %s",
+        # Only an OPEN request (not yet reset or dismissed by the Super Admin) blocks a new one. Before,
+        # any request in the last 15 minutes did, so asking again right after a dismissal logged nothing.
+        cur.execute("SELECT COUNT(*) AS n FROM activity_log l WHERE l.entity_type = 'user' AND l.entity_id = %s "
+                    "AND l.action = %s AND l.created_at > %s "
+                    "AND NOT EXISTS (SELECT 1 FROM activity_log c WHERE c.entity_type = 'user' "
+                    "AND c.entity_id = l.entity_id AND c.log_id > l.log_id AND c.action IN ({closing}))"
+                    .format(closing=", ".join(["%s"] * len(_RESET_CLOSING_ACTIONS))),
                     (row["user_id"], RESET_REQUEST_ACTION,
-                     datetime.now() - timedelta(minutes=RESET_REQUEST_COOLDOWN_MINUTES)))
+                     datetime.now() - timedelta(minutes=RESET_REQUEST_COOLDOWN_MINUTES),
+                     *_RESET_CLOSING_ACTIONS))
         if int(cur.fetchone()["n"]) == 0:
             _log_anonymous(cur, row, RESET_REQUEST_ACTION,
                            "Forgot-password request from the sign-in page. Waiting for the Super Admin.",

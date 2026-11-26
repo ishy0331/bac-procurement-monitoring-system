@@ -414,6 +414,34 @@ def is_reference_collision(exc):
     return bool(_REFERENCE_COLLISION.search(str(message)))
 
 
+_MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+_TIMELINE_RANGE = re.compile(r"^([A-Z][a-z]{2}) (\d{1,2}), (\d{4}) to ([A-Z][a-z]{2}) (\d{1,2}), (\d{4})$")
+
+
+def _timeline_date(mon, day, year):
+    """'Nov', '15', '2026' -> date, or None when it is not a real calendar date."""
+    if mon not in _MONTHS:
+        return None
+    try:
+        return date(int(year), _MONTHS.index(mon) + 1, int(day))
+    except ValueError:
+        return None
+
+
+def _check_timeline(value, errors):
+    """The form sends the target implementation as 'Nov 15, 2026 to Feb 28, 2027' (two date pickers).
+    When the text has that shape, both dates must be real and the end must not be before the start.
+    Older free-text values (e.g. 'November 2026 - February 2027') are still accepted unchanged."""
+    m = _TIMELINE_RANGE.match(value or "")
+    if not m:
+        return
+    start, end = _timeline_date(*m.group(1, 2, 3)), _timeline_date(*m.group(4, 5, 6))
+    if start is None or end is None:
+        errors["timeline"] = "Target implementation has a date that does not exist."
+    elif end < start:
+        errors["timeline"] = "Target implementation: the end date cannot be before the start date."
+
+
 def validate_create(payload):
     """Check the form fields WITHOUT touching the database.
     Returns (cleaned values, warnings) or raises ValidationError listing every problem.
@@ -432,6 +460,8 @@ def validate_create(payload):
     if category not in PROCUREMENT_CLASSES:
         errors["category"] = "Select Goods, Infrastructure or Consulting Services."
     cleaned["category"] = category if category in PROCUREMENT_CLASSES else None
+
+    _check_timeline(cleaned["timeline"], errors)
 
     warnings = []
     requested_status = payload.get("status")

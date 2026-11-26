@@ -91,6 +91,8 @@ python t_graph_sync.py
 python t_graph_store.py
 python t_auth_crud_graph.py     # forgot password, procurement CRUD, encoded records -> knowledge graph
 python t_features.py            # workflow steps, dashboard, accounts, settings, documents, Excel PMR
+#   (needs: pip install openpyxl for the last Excel check; if it is missing the TOTAL line says
+#    "SKIPPED: 1 optional check" and counts one fewer - install it to see the full total)
 ```
 
 ## Main modules
@@ -121,6 +123,16 @@ start. Super Admin: `GET /api/graph/neo4j/autosync` shows whether the graph is u
 needed). In **System Administration -> Password Resets** the Super Admin issues a one-time temporary
 password (shown once, stored only as a hash) and gives it to the user, who must choose a new password
 right after signing in with it. Every step is recorded in the activity log.
+
+**If the Super Admin forgets their own password** (or the account may be compromised), nobody inside the
+system can reset it. Run this on the server computer, in the project folder:
+
+```powershell
+python backend\reset_admin_password.py <super-admin-username>
+```
+
+It prints a one-time temporary password, clears any lock and logs the reset. Only someone with access to
+the server and `backend\config.py` can run it.
 
 ## Deployment
 

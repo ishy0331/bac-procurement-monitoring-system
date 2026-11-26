@@ -219,6 +219,11 @@ def build_dashboard(cur, today=None):
             flags.append({"type": "single_bid", "id": p["reference_no"], "title": p["title"],
                           "detail": "Only one bid was received."})
         a = latest_award.get(pid)
+        if a and n and _d(a["award_date"]) and _d(n["submission_deadline"]) \
+                and _d(a["award_date"]) <= _d(n["submission_deadline"]):
+            flags.append({"type": "early_award", "id": p["reference_no"], "title": p["title"],
+                          "detail": f"Notice of Award dated {_d(a['award_date']).isoformat()}, on or before the "
+                                    f"submission deadline ({_d(n['submission_deadline']).isoformat()}). Check the dates."})
         if a and a["bid_id"] in bid_by_id and bid_by_id[a["bid_id"]]["rank_no"] not in (None, 1):
             flags.append({"type": "not_lowest", "id": p["reference_no"], "title": p["title"],
                           "detail": f"Awarded to the rank-{bid_by_id[a['bid_id']]['rank_no']} bid "

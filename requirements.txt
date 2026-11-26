@@ -11,3 +11,7 @@ neo4j==6.4.1
 # Production WSGI server (backend/serve.py). After installing, pin the exact
 # version you got with:  pip show waitress
 waitress>=3.0.2
+
+# Optional - only used by the test script backend/t_features.py (one check that
+# reads the exported Excel PMR). Without it that check is skipped and reported.
+openpyxl>=3.1

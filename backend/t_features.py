@@ -212,6 +212,7 @@ flask_app = app_module.app
 flask_app.config["TESTING"] = True
 
 RESULTS = []
+SKIPPED = []          # optional checks that could not run on this computer (shown in the TOTAL line)
 
 
 def check(name, ok, detail=""):
@@ -553,7 +554,142 @@ try:
     check("openpyxl reads the workbook: header row and ABC as a number", hdr[0] == "Procurement ID" and isinstance(num, (int, float)),
           (hdr, num))
 except ImportError:
-    print("  [SKIP] openpyxl not installed (optional check)")
+    SKIPPED.append("openpyxl reads the workbook (needs: pip install openpyxl)")
+    print("  [SKIP] openpyxl not installed - 1 optional check was NOT run (pip install openpyxl)")
+
+# ============================================================================================
+print("=== Q. QA-checklist fixes (2026-11-23) ===")
+# --- Q1. sign-in messages: unknown user = wrong password (AUTH-3); a locked account gets its own message
+bad_user = login(flask_app.test_client(), "nobody_here", "WrongPass12345", "BAC Member")
+c_lock = flask_app.test_client()
+bad_pw = login(c_lock, "t_member", "WrongPass12345", "BAC Member")
+check("unknown username and wrong password give the SAME message (401)", bad_user.status_code == 401 == bad_pw.status_code
+      and bad_user.get_json()["message"] == bad_pw.get_json()["message"], (bad_user.get_json(), bad_pw.get_json()))
+check("generic message tells the user to check the role", "Staff Role" in bad_pw.get_json()["message"])
+for _ in range(3):
+    login(c_lock, "t_member", "WrongPass12345", "BAC Member")
+r5 = login(c_lock, "t_member", "WrongPass12345", "BAC Member")
+check("5th wrong attempt says the account is locked (423) with minutes", r5.status_code == 423
+      and r5.get_json().get("code") == "account_locked" and "minute" in r5.get_json()["message"], r5.get_json())
+rl = login(flask_app.test_client(), "t_member", PW["mem"], "BAC Member")
+check("correct password while locked is refused with the locked message", rl.status_code == 423
+      and "locked" in rl.get_json()["message"].lower(), rl.get_json())
+
+# --- Q2. forgot password: a new request is logged again after the admin dismissed the first one
+anon.post("/api/forgot-password", json={"username": "t_secretariat"}, headers=H)
+anon.post("/api/forgot-password", json={"username": "t_secretariat"}, headers=H)
+open_ = adm.get("/api/admin/password-resets").get_json()["requests"]
+check("two requests in a row are still ONE open request (PW-3)", [x["username"] for x in open_] == ["t_secretariat"], open_)
+r = adm.post(f"/api/admin/password-resets/{open_[0]['requestId']}/dismiss", headers=H)
+check("admin dismisses it", r.status_code == 200 and not adm.get("/api/admin/password-resets").get_json()["requests"])
+anon.post("/api/forgot-password", json={"username": "t_secretariat"}, headers=H)
+again = adm.get("/api/admin/password-resets").get_json()["requests"]
+check("asking again right after a dismissal shows a NEW request", [x["username"] for x in again] == ["t_secretariat"], again)
+
+# --- Q3. pictures saved with the wrong extension
+PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 40
+JPG = b"\xff\xd8\xff\xe0" + b"\x00" * 40
+r = upload(sec, REF, PNG, "scan.png", doc_type="Other")
+check("a real PNG is accepted", r.status_code == 201, r.get_json())
+r = upload(sec, REF, JPG, "photo.png", doc_type="Other")
+check("a JPEG named .png is accepted and stored as .jpg", r.status_code == 201 and q(
+    "SELECT mime_type, stored_name FROM procurement_documents WHERE document_id=?", (r.get_json()["documentId"],))[0][0] == "image/jpeg", r.get_json())
+r = upload(sec, REF, PNG, "photo.jpg", doc_type="Other")
+check("a PNG named .jpg is accepted", r.status_code == 201, r.get_json())
+r = upload(sec, REF, b"RIFF\x00\x00\x00\x00WEBPVP8 " + b"\x00" * 20, "pic.png", doc_type="Other")
+check("a WebP renamed .png is refused with a clear message", r.status_code == 400 and "WebP" in r.get_json()["errors"]["file"], r.get_json())
+r = upload(sec, REF, b"just text", "fake.png", doc_type="Other")
+check("text renamed .png is still refused", r.status_code == 400)
+r = upload(sec, REF, b"just text", "fake.pdf", doc_type="Other")
+check("text renamed .pdf is still refused (DOC-2)", r.status_code == 400)
+
+# --- Q4. target implementation dates, newest record first, similar supplier names
+new = lambda tl: sec.post("/api/procurements", headers=H, json={"title": "QA fix project " + tl[:6], "abc": "250000",
+                          "unit": "Test Unit", "mode": "Public Bidding", "category": "Goods", "timeline": tl})
+r = new("Nov 15, 2026 to Feb 28, 2027")
+check("valid date range is saved", r.status_code == 201, r.get_json())
+NEWREF = r.get_json()["procurement"]["id"]
+check("end before start is refused", new("Feb 28, 2027 to Nov 15, 2026").status_code == 400)
+r = new("Feb 30, 2026 to Mar 05, 2026")
+check("a date that does not exist (Feb 30) is refused", r.status_code == 400 and "timeline" in r.get_json()["errors"], r.get_json())
+check("older free text is still accepted", new("November 2026 - February 2027").status_code == 201)
+ids = [x["id"] for x in sec.get("/api/procurements").get_json()["procurements"]]
+check("registry lists the newest record first", ids[0] != "SR-2026-001" and ids.index(NEWREF) < ids.index("SR-2026-001"), ids[:4])
+sec.post(f"/api/procurements/{NEWREF}/notice", json={"noticeType": "ITB", "philgepsRef": "12681299",
+         "publishedDate": d(-30), "deadline": d(-9)}, headers=H)
+bids = lambda name, **kw: sec.post(f"/api/procurements/{NEWREF}/bids", headers=H, json=dict({"bids": [{"supplier": name, "amount": "200000"}]}, **kw))
+known = q("SELECT name FROM suppliers WHERE name LIKE 'Astra Builders%' LIMIT 1")[0][0]
+typo = known.replace("Builders", "Buildrs")
+r = bids(typo)
+check("a misspelled supplier name is caught (409 similar_supplier)", r.status_code == 409 and r.get_json().get("code") == "similar_supplier"
+      and r.get_json()["similar"][0]["existing"] == known, r.get_json())
+check("nothing was saved by the refused request", q("SELECT COUNT(*) FROM bids b JOIN procurements p ON p.procurement_id=b.procurement_id WHERE p.reference_no=?", (NEWREF,))[0][0] == 0)
+r = bids(typo, confirmSimilarSuppliers=True)
+check("after confirming, the bid is recorded", r.status_code == 200, r.get_json())
+
+# ============================================================================================
+print("=== P. Notice of Award before the bidding period closed (2026-11-25) ===")
+_seq = [0]
+
+
+def flow(deadline_offset, res_offset):
+    """New procurement taken to 'Recommended for Award': notice posted 30 days ago with the given deadline."""
+    _seq[0] += 1
+    r = sec.post("/api/procurements", headers=H, json={"title": f"Premature award test {_seq[0]}", "abc": "250000",
+                 "unit": "Test Unit", "mode": "Public Bidding", "category": "Goods"})
+    ref = r.get_json()["procurement"]["id"]
+    sec.post(f"/api/procurements/{ref}/notice", headers=H, json={"noticeType": "ITB", "philgepsRef": f"1268{_seq[0]:04d}",
+             "publishedDate": d(-30), "deadline": d(deadline_offset)})
+    names = ["Alpha Quarry Works", "Bayside Hardware Trading", "Cedar Medical Supply", "Delta Printing House"]
+    sec.post(f"/api/procurements/{ref}/bids", headers=H, json={"bids": [{"supplier": names[_seq[0] - 1], "amount": "200000"}]})
+    bid = sec.get(f"/api/procurements/{ref}/workflow").get_json()["bids"][0]["bidId"]
+    r = mem.post(f"/api/procurements/{ref}/resolution", headers=H, json={"resolutionNo": f"BAC-P-{_seq[0]}", "recommendation": "SCRB",
+                 "recommendedBidId": bid, "postQualificationDone": True, "resolutionDate": d(res_offset)})
+    return ref, r
+
+
+def award(ref, day, noa):
+    return sec.post(f"/api/procurements/{ref}/award", headers=H, json={"noaNo": noa, "awardDate": d(day)})
+
+
+# --- bidding period still open (deadline in 5 days): the award is refused whatever date is typed
+ref_open, r = flow(5, 0)
+check("setup: resolution logged while the bidding period is open", r.status_code == 200, r.get_json())
+nt = sec.get(f"/api/procurements/{ref_open}/workflow").get_json()["notice"]
+check("workflow shows the bidding period is not closed", nt["biddingClosed"] is False and nt["deadline"] == d(5), nt)
+r = award(ref_open, 0, "NOA-P-OPEN")
+check("NOA while the bidding period is open is refused (409 bidding_open)", r.status_code == 409
+      and r.get_json().get("code") == "bidding_open" and "bidding period closes" in r.get_json()["message"], r.get_json())
+check("nothing was saved: still Recommended, no award row", q("SELECT status FROM procurements WHERE reference_no=?", (ref_open,))[0][0] == "Recommended for Award"
+      and q("SELECT COUNT(*) FROM award_notices WHERE notice_no='NOA-P-OPEN'")[0][0] == 0)
+# --- deadline is today: the bidding period closes today, so an award today is still premature
+ref_today, _ = flow(0, 0)
+r = award(ref_today, 0, "NOA-P-TODAY")
+check("NOA on the deadline day itself is refused (409)", r.status_code == 409 and r.get_json().get("code") == "bidding_open", r.get_json())
+# --- deadline passed, but the award is dated on or before the deadline
+ref_past, r = flow(-3, -5)
+check("setup: resolution dated before the deadline is accepted (existing behaviour)", r.status_code == 200, r.get_json())
+check("workflow shows the bidding period has closed", sec.get(f"/api/procurements/{ref_past}/workflow").get_json()["notice"]["biddingClosed"] is True)
+r = award(ref_past, -4, "NOA-P-EARLY")
+check("award dated BEFORE the deadline is refused (400, awardDate)", r.status_code == 400 and "Premature award" in r.get_json()["errors"]["awardDate"], r.get_json())
+r = award(ref_past, -3, "NOA-P-DAY")
+check("award dated ON the deadline is refused (400, awardDate)", r.status_code == 400 and "awardDate" in r.get_json()["errors"], r.get_json())
+check("still no award saved", q("SELECT COUNT(*) FROM award_notices WHERE notice_no IN ('NOA-P-EARLY','NOA-P-DAY')")[0][0] == 0)
+r = award(ref_past, -2, "NOA-P-OK")
+check("award dated the day AFTER the deadline is accepted", r.status_code == 200 and r.get_json().get("status") == "success", r.get_json())
+check("status is Awarded", q("SELECT status FROM procurements WHERE reference_no=?", (ref_past,))[0][0] == "Awarded")
+# --- dashboard flag for an award that is already in the data (e.g. entered before this rule)
+flags0 = [f for f in sec.get("/api/dashboard").get_json()["flags"] if f["type"] == "early_award"]
+check("a correctly dated award is not flagged", not any(f["id"] == ref_past for f in flags0), flags0)
+with sqlite3.connect(DB_FILE) as c:
+    c.execute("UPDATE award_notices SET award_date = ? WHERE notice_no = 'NOA-P-OK'", (d(-4),))
+flags1 = [f for f in sec.get("/api/dashboard").get_json()["flags"] if f["type"] == "early_award"]
+check("an award dated before the deadline appears under indicators for review", any(f["id"] == ref_past for f in flags1)
+      and "submission deadline" in flags1[0]["detail"], flags1)
 
 print(f"\nTOTAL: {sum(RESULTS)}/{len(RESULTS)} passed  (SIMULATED - SQLite stand-in for MariaDB, no Neo4j)")
+if SKIPPED:
+    print(f"SKIPPED: {len(SKIPPED)} optional check(s) did not run, so the full total is {len(RESULTS) + len(SKIPPED)}:")
+    for name in SKIPPED:
+        print("   - " + name)
 sys.exit(0 if all(RESULTS) else 1)
