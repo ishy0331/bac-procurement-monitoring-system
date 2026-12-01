@@ -143,4 +143,20 @@ def fetch_registry(conn):
         rows = cur.fetchall()
     finally:
         cur.close()
-    return [row_to_frontend(row) for row in rows]
+    items = [row_to_frontend(row) for row in rows]
+    # Notice to Proceed / Purchase Order (table implementation_docs; absent until migrate_round5.py is run).
+    try:
+        cur = conn.cursor(dictionary=True)
+        cur.execute("SELECT p.reference_no, i.doc_type, i.doc_no, i.doc_date, i.delivery_date, i.accepted_date "
+                    "FROM implementation_docs i JOIN procurements p ON p.procurement_id = i.procurement_id")
+        impl = {r["reference_no"]: {"type": r["doc_type"], "docNo": r["doc_no"], "docDate": _iso_date(r["doc_date"]),
+                                    "deliveryDate": _iso_date(r["delivery_date"]),
+                                    "acceptedDate": _iso_date(r["accepted_date"])} for r in cur.fetchall()}
+        cur.close()
+    except Exception as exc:
+        if getattr(exc, "errno", None) != 1146:
+            raise
+        impl = {}
+    for item in items:
+        item["implementation"] = impl.get(item["id"])
+    return items

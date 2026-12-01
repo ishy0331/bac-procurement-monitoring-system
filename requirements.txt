@@ -8,9 +8,15 @@ Werkzeug==3.1.9
 mysql-connector-python==26.10.0
 neo4j==6.4.1
 
+# Encryption of personal data at rest (backend/field_crypto.py). Without a key configured the app still runs, unencrypted.
+cryptography>=42.0
+
 # Production WSGI server (backend/serve.py). After installing, pin the exact
 # version you got with:  pip show waitress
 waitress>=3.0.2
+
+# Time-zone data for backend/clock.py ("today" in Asia/Manila). Needed on Windows; harmless on Linux.
+tzdata>=2024.1
 
 # Optional - only used by the test script backend/t_features.py (one check that
 # reads the exported Excel PMR). Without it that check is skipped and reported.

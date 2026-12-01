@@ -142,3 +142,37 @@ See [DEPLOYMENT.md](DEPLOYMENT.md): Waitress server, dedicated database user, of
 
 - `main`: Phase 2 (authentication and access control).
 - `phase3`: procurement editing, archive management, activity log export, sample City knowledge graph, Neo4j sync.
+
+
+## Manuscript features added 2026-12-01 (APP, Notice to Proceed / PO, suppliers, backups, encryption, GPPB PMR)
+
+Install the new package and upgrade the database once:
+
+```
+pip install -r requirements.txt
+python backend/field_crypto.py genkey        # prints a key; KEEP A COPY OFF THE SERVER (see below)
+python backend/migrate_round5.py             # asks for the MariaDB root password; safe to run again
+```
+
+| Feature | Where | Who |
+|---|---|---|
+| Annual Procurement Plan: encode, submit, approve or reject, cancel; a procurement is started from an approved line | page "Annual Procurement Plan" | Secretariat encodes, BAC Member decides, Super Admin reads |
+| Switch "Require an approved APP line" on | Super Admin, System Configuration | Super Admin |
+| Notice to Proceed (works, consulting) or Purchase Order (goods) after the contract, then delivery/completion and inspection and acceptance | Procurement registry, action button of an Awarded record | Secretariat |
+| Supplier registration (TIN encrypted, masked for BAC Members) | page "Suppliers" | Secretariat registers, BAC Member and Super Admin read |
+| Backups (database + uploaded documents in one .zip, checked, downloadable) | Super Admin, "Backup & Data Protection"; or `python backend/backup.py` | Super Admin |
+| PMR in the GPPB form (Goods and Services, Infrastructure sheets) | Reports & Exports | all staff |
+
+**Encryption of personal data.** The TIN of a supplier and the e-mail of a staff account are stored encrypted (Fernet, AES with
+an integrity check) when a key is configured: set the environment variable `BAC_FIELD_KEY` for the server process (preferred), or
+`FIELD_ENCRYPTION_KEY` in `backend/config.py`. Run `migrate_round5.py` again after setting the key to encrypt the values already
+stored. Without the key the encrypted fields cannot be read and a database backup is useless for them, so keep a copy of the key
+off the server. Passwords were already stored only as hashes. Database files and backups are NOT encrypted as a whole.
+
+**Backups.** Folder: `backups` next to the project (set `BACKUP_DIR` / `BACKUP_KEEP` in config.py; the newest 14 are kept).
+Schedule `python backend/backup.py` daily (Linux: `0 2 * * * cd ~/bac && .venv/bin/python backend/backup.py`) and copy the newest
+.zip off the server. Restoring replaces live data, so it is a manual step on a test copy first: see RESTORE.txt inside each
+backup. The account in config.py needs SELECT on all tables, SHOW VIEW and LOCK TABLES for the dump to be complete.
+
+**Not covered by the simulated tests:** the real MariaDB dump and restore, and the migration against the real schema. Check them
+on the server (take a backup, restore it on a scratch database, run `migrate_round5.py`).

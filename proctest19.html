@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="booting">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -8,6 +8,8 @@
   <script src="/vendor/tailwind/tailwind-play.js"></script>
   <link rel="stylesheet" href="/vendor/fontawesome/css/all.min.css" />
   <style>
+    /* BUG-002: hide the login screen until /api/me says whether a session exists (removed in restoreSession) */
+    html.booting #auth-screen { visibility: hidden; }
     /* Encoding form: a dropdown still on its "Select…" prompt is shown in gray italic, like the text placeholders */
     #encode-form select:invalid { color: #9ca3af; font-style: italic; }
     #encode-form select option { color: #111827; font-style: normal; }
@@ -198,6 +200,12 @@
           <button data-page="procurement" data-roles="secretariat member" class="nav-btn w-full flex items-center gap-3 px-4 py-3 text-gray-600 rounded-lg hover:bg-gray-50 cursor-pointer transition text-left">
             <i class="fa-solid fa-clipboard-list w-5 text-gray-400"></i><span id="nav-proc-label" class="font-medium text-sm">Procurement Encoding</span>
           </button>
+          <button data-page="app" data-roles="secretariat member admin" class="nav-btn w-full flex items-center gap-3 px-4 py-3 text-gray-600 rounded-lg hover:bg-gray-50 cursor-pointer transition text-left">
+            <i class="fa-solid fa-calendar-check w-5 text-gray-400"></i><span class="font-medium text-sm">Annual Procurement Plan</span>
+          </button>
+          <button data-page="suppliers" data-roles="secretariat member admin" class="nav-btn w-full flex items-center gap-3 px-4 py-3 text-gray-600 rounded-lg hover:bg-gray-50 cursor-pointer transition text-left">
+            <i class="fa-solid fa-truck-field w-5 text-gray-400"></i><span class="font-medium text-sm">Suppliers</span>
+          </button>
           <button data-page="network" data-roles="secretariat member admin" class="nav-btn w-full flex items-center gap-3 px-4 py-3 text-gray-600 rounded-lg hover:bg-gray-50 cursor-pointer transition text-left">
             <i class="fa-solid fa-circle-nodes w-5 text-gray-400"></i><span class="font-medium text-sm">Knowledge Graph</span>
           </button>
@@ -320,6 +328,13 @@
                 <span class="demo-pill neo-pill">Saved to the database</span>
               </div>
               <form id="encode-form" onsubmit="event.preventDefault(); window.workspaceManager.appendNewLedgerItem();" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div class="md:col-span-2">
+                  <label for="form-app" class="text-[11px] font-bold uppercase tracking-wider text-gray-600">Annual Procurement Plan line <span id="form-app-req" class="hidden text-[#A60E0D]">*</span></label>
+                  <select id="form-app" onchange="window.workspaceManager.onAppLineChange()" class="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 bg-gray-50 text-xs focus:bg-white focus:outline-none focus:border-[#A60E0D]">
+                    <option value="">— Not from the APP —</option>
+                  </select>
+                  <p id="form-app-hint" class="text-[10px] text-gray-400 mt-1">Choose an approved line to fill in the project, ABC, mode, category and unit. They then follow the approved plan.</p>
+                </div>
                 <div class="md:col-span-2">
                   <label for="form-title" class="text-[11px] font-bold uppercase tracking-wider text-gray-600">Project Title <span class="text-[#A60E0D]">*</span></label>
                   <input id="form-title" class="enc-field mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 bg-gray-50 text-xs focus:bg-white focus:outline-none focus:border-[#A60E0D] transition placeholder:text-gray-400 placeholder:italic" placeholder="e.g. Asphalt Overlaying Operations - Brgy. Don Jose Phase II" autocomplete="off" />
@@ -739,6 +754,17 @@
             </div>
             <div class="bg-white border border-gray-200 rounded-xl p-5 shadow-sm flex flex-col justify-between gap-4">
               <div>
+                <div class="w-9 h-9 rounded-lg bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-700 mb-3"><i class="fa-solid fa-table-list"></i></div>
+                <h3 class="font-bold text-sm text-gray-800">PMR in the GPPB Form</h3>
+                <p class="text-xs text-gray-500 mt-1">The Procurement Monitoring Report in the layout of the GPPB form: Goods and Services, and Infrastructure sheets, with the sections and signature lines. Dates the system does not record stay blank.</p>
+              </div>
+              <div class="space-y-2">
+                <label class="block text-[10px] text-gray-500">As of <input id="gppb-asof" type="date" class="ml-1 border border-gray-300 rounded-lg px-2 py-1 bg-white text-xs" /></label>
+                <button type="button" onclick="window.workspaceManager.downloadGppbPmr()" class="w-full bg-gray-900 hover:bg-black text-white text-xs font-bold py-2.5 rounded-lg cursor-pointer transition"><i class="fa-solid fa-file-excel mr-1"></i>Excel (GPPB form)</button>
+              </div>
+            </div>
+            <div class="bg-white border border-gray-200 rounded-xl p-5 shadow-sm flex flex-col justify-between gap-4">
+              <div>
                 <div class="w-9 h-9 rounded-lg bg-blue-50 border border-blue-200 flex items-center justify-center text-blue-700 mb-3"><i class="fa-solid fa-table-cells"></i></div>
                 <h3 class="font-bold text-sm text-gray-800">Supplier Contract Frequency</h3>
                 <p class="text-xs text-gray-500 mt-1">Bids and awards per supplier in the City registry, with total awarded value.</p>
@@ -786,6 +812,61 @@
           </div>
         </section>
 
+        <!-- ==================== PAGE: ANNUAL PROCUREMENT PLAN ==================== -->
+        <section id="page-app" class="page-view hidden space-y-6">
+          <div class="flex flex-col md:flex-row justify-between items-start md:items-center border-b border-gray-200 pb-4 gap-3">
+            <div class="min-w-0">
+              <h2 class="text-xl sm:text-2xl font-bold tracking-tight text-gray-900">Annual Procurement Plan (APP)</h2>
+              <p class="text-xs text-gray-500 mt-1">Planned procurements of the fiscal year. The Secretariat encodes and submits a line; a BAC Member approves or rejects it. A procurement is started from an approved line (RA 9184 IRR Sec. 7).</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <select id="app-year" onchange="window.workspaceManager.loadApp(this.value)" class="border border-gray-300 rounded-lg px-3 py-1.5 bg-white text-xs"></select>
+              <button type="button" data-show-for="secretariat" onclick="window.workspaceManager.openAppForm()" class="bg-[#A60E0D] hover:bg-[#8a0b0a] text-[#F2E503] px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer"><i class="fa-solid fa-plus mr-1"></i>New APP line</button>
+            </div>
+          </div>
+          <div id="app-summary" class="grid grid-cols-2 lg:grid-cols-5 gap-3"></div>
+          <div id="app-required" class="hidden text-[11px] bg-amber-50 border border-amber-200 text-amber-800 rounded-lg px-3 py-2"><i class="fa-solid fa-lock mr-1"></i>The Super Admin requires an approved APP line for every new procurement.</div>
+          <div class="bg-white border border-gray-200 rounded-xl overflow-hidden shadow-sm">
+            <div class="overflow-x-auto thin-scroll">
+              <table class="w-full min-w-[1080px] text-left text-xs text-gray-600 border-collapse">
+                <thead class="bg-gray-100 text-gray-500 font-bold uppercase tracking-wider border-b border-gray-200 text-[10px]">
+                  <tr><th class="px-4 py-3 whitespace-nowrap">PAP code</th><th class="px-4 py-3">Project</th><th class="px-4 py-3">Mode / category</th>
+                    <th class="px-4 py-3 text-right whitespace-nowrap">ABC</th><th class="px-4 py-3 whitespace-nowrap">Schedule</th>
+                    <th class="px-4 py-3">Status</th><th class="px-4 py-3 text-right">Action</th></tr>
+                </thead>
+                <tbody id="app-body" class="divide-y divide-gray-200"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== PAGE: SUPPLIERS ==================== -->
+        <section id="page-suppliers" class="page-view hidden space-y-6">
+          <div class="flex flex-col md:flex-row justify-between items-start md:items-center border-b border-gray-200 pb-4 gap-3">
+            <div class="min-w-0">
+              <h2 class="text-xl sm:text-2xl font-bold tracking-tight text-gray-900">Supplier Registry</h2>
+              <p class="text-xs text-gray-500 mt-1">Suppliers registered with the City. A bid typed with a registered name links to this record. TINs are stored encrypted when a field key is configured, and BAC Members see them masked.</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <input id="sup-search" oninput="window.workspaceManager.renderSuppliers()" placeholder="Search name, TIN or representative" class="border border-gray-300 rounded-lg px-3 py-1.5 bg-white text-xs w-56" />
+              <button type="button" data-show-for="secretariat" onclick="window.workspaceManager.openSupplierForm()" class="bg-[#A60E0D] hover:bg-[#8a0b0a] text-[#F2E503] px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer"><i class="fa-solid fa-plus mr-1"></i>Register supplier</button>
+            </div>
+          </div>
+          <div id="sup-note" class="hidden text-[11px] rounded-lg px-3 py-2 border"></div>
+          <div class="bg-white border border-gray-200 rounded-xl overflow-hidden shadow-sm">
+            <div class="overflow-x-auto thin-scroll">
+              <table class="w-full min-w-[1000px] text-left text-xs text-gray-600 border-collapse">
+                <thead class="bg-gray-100 text-gray-500 font-bold uppercase tracking-wider border-b border-gray-200 text-[10px]">
+                  <tr><th class="px-4 py-3">Business name</th><th class="px-4 py-3">Address</th><th class="px-4 py-3 whitespace-nowrap">TIN</th>
+                    <th class="px-4 py-3 whitespace-nowrap">PhilGEPS reg. no.</th><th class="px-4 py-3">Representatives</th>
+                    <th class="px-4 py-3 whitespace-nowrap text-right">Bids / Awards</th><th class="px-4 py-3 text-right">Action</th></tr>
+                </thead>
+                <tbody id="sup-body" class="divide-y divide-gray-200"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
         <!-- ==================== PAGE: ARCHIVED RECORDS (archive stage) ==================== -->
         <section id="page-archived" class="page-view hidden space-y-6">
           <div class="flex flex-col md:flex-row justify-between items-start md:items-center border-b border-gray-200 pb-4 gap-3">
@@ -828,6 +909,21 @@
               </h2>
             </div>
             <span class="bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-bold px-3 py-1 rounded-full uppercase whitespace-nowrap">Super Admin Access</span>
+          </div>
+
+          <!-- Backups and personal-data encryption (backup_api.py) -->
+          <div id="backup-panel" class="bg-white border border-gray-200 rounded-xl p-5 shadow-sm space-y-4 min-w-0">
+            <div class="flex flex-wrap justify-between items-center gap-2">
+              <h3 class="font-bold text-sm text-gray-900 flex items-center gap-2"><i class="fa-solid fa-database text-[#A60E0D]"></i> Backup &amp; Data Protection</h3>
+              <button type="button" id="backup-now" onclick="window.workspaceManager.makeBackup()" class="bg-[#A60E0D] hover:bg-[#8a0b0a] text-[#F2E503] px-3 py-1.5 rounded-lg text-[11px] font-bold cursor-pointer"><i class="fa-solid fa-floppy-disk mr-1"></i>Back up now</button>
+            </div>
+            <div id="backup-pii" class="text-[11px] rounded-lg px-3 py-2 border bg-gray-50 border-gray-200 text-gray-600">Loading...</div>
+            <div id="backup-info" class="text-[11px] text-gray-500"></div>
+            <div class="overflow-x-auto thin-scroll"><table class="w-full min-w-[640px] text-left text-xs text-gray-600 border-collapse">
+              <thead class="bg-gray-100 text-gray-500 font-bold uppercase tracking-wider border-b border-gray-200 text-[10px]"><tr>
+                <th class="px-3 py-2">Backup</th><th class="px-3 py-2">Created</th><th class="px-3 py-2 text-right">Size</th><th class="px-3 py-2 text-right">Action</th></tr></thead>
+              <tbody id="backup-body" class="divide-y divide-gray-200"></tbody></table></div>
+            <p class="text-[10px] text-gray-400">A backup holds the whole database and the uploaded documents in one .zip. Restoring replaces live data, so it is a manual step: the instructions are inside every backup (RESTORE.txt). Copy the newest .zip off this server regularly.</p>
           </div>
 
           <!-- Real: forgot-password requests and temporary passwords (auth.py /api/admin/password-resets) -->
@@ -890,6 +986,10 @@
                   <select id="cfg-entity" data-field="home_procuring_entity_id" class="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 bg-gray-50 focus:outline-none focus:border-[#A60E0D]"></select></label>
                 <label class="block sm:col-span-2"><span class="text-[11px] font-bold uppercase tracking-wider text-gray-600">…or add the official entity name</span>
                   <input id="cfg-entity-new" data-field="newEntityName" maxlength="255" placeholder="e.g. City Government of Santa Rosa, Laguna" class="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 bg-gray-50 focus:outline-none focus:border-[#A60E0D]" /></label>
+                <label class="flex items-start gap-2 cursor-pointer sm:col-span-2">
+                  <input id="cfg-app" type="checkbox" class="mt-0.5 w-4 h-4 accent-[#A60E0D]" />
+                  <span class="text-gray-600">Require an approved Annual Procurement Plan line before a procurement can be encoded</span>
+                </label>
                 <label class="flex items-start gap-2 cursor-pointer sm:col-span-2">
                   <input id="cfg-sync" type="checkbox" class="mt-0.5 w-4 h-4 accent-[#A60E0D]" />
                   <span class="text-gray-600">Require a PhilGEPS reference number before a notice can be posted</span>
@@ -2463,6 +2563,7 @@
 
       /* ===== Events ===== */
       bindEvents() {
+        window.addEventListener('popstate', () => this.onPopState());
         document.querySelectorAll('.nav-btn').forEach(btn => {
           btn.addEventListener('click', e => {
             const page = e.currentTarget.getAttribute('data-page');
@@ -2588,7 +2689,8 @@
         if (!restored) {
           this.logActivity(this.role, 'Signed in', 'Staff session started for ' + user.full_name + ' (' + this.role + ').', 'info');
         }
-        this.switchPage('dashboard');
+        const wanted = restored ? this.pageFromHash() : null;
+        this.switchPage(wanted || 'dashboard', { replace: true });   // sign-in does not add a history entry
         this.startInactivityTimer(serverSeenAt);
         this.loadRegistry();                            // fresh copy from the database
         this.loadDashboard();                           // dashboard figures computed by the server
@@ -2833,6 +2935,9 @@
       }
 
       async restoreSession() {
+        // Safety net: never leave the login screen hidden if the server does not answer.
+        const unhide = () => document.documentElement.classList.remove('booting');
+        setTimeout(unhide, 4000);
         try {
           const sentAt = Date.now();                    // before the request: /api/me refreshes the session later than this
           const response = await fetch('/api/me', { credentials: 'same-origin' });
@@ -2846,6 +2951,8 @@
           }
         } catch (error) {
           console.warn('Session check failed:', error);
+        } finally {
+          unhide();
         }
       }
 
@@ -3008,6 +3115,7 @@
         this.closeSidebar();
         document.getElementById('main-application').classList.add('hidden');
         document.getElementById('auth-screen').classList.remove('hidden');
+        try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* ignore */ }
         document.getElementById('login-form').reset();
         this.updateRoleHelp();
         const err = document.getElementById('login-error');
@@ -3016,7 +3124,24 @@
       }
 
       /* ===== Navigation ===== */
-      switchPage(pageId) {
+      // BUG-001 / BUG-002: each page has its own address (#registry, #dashboard ...). Back and Forward move
+      // between pages, and a refresh returns to the same page.
+      pageFromHash() {
+        const id = (location.hash || '').replace(/^#/, '');
+        if (!id) return null;
+        const btn = document.querySelector('.nav-btn[data-page="' + id + '"]');
+        const ok = btn && (btn.getAttribute('data-roles') || '').split(' ').includes(this.roleKey);
+        return ok ? id : null;
+      }
+
+      onPopState() {
+        if (!this.roleKey) return;                       // signed out: Back never redisplays a private page
+        const id = this.pageFromHash();
+        if (id) this.switchPage(id, { fromHistory: true });
+        else this.switchPage(this.roleKey === 'public' ? 'public' : 'dashboard', { replace: true });
+      }
+
+      switchPage(pageId, opts = {}) {
         const btn = document.querySelector('.nav-btn[data-page="' + pageId + '"]');
         const allowed = btn && (btn.getAttribute('data-roles') || '').split(' ').includes(this.roleKey);
         if (!allowed) {
@@ -3031,9 +3156,19 @@
         this.closeSidebar();
         window.scrollTo({ top: 0 });
         if (pageId === 'archived') this.loadArchived();   // archive stage: always a fresh list from the server
-        if (pageId === 'admin') { this.loadPasswordResets(); this.loadAccounts(); this.loadSettings(); }
+        if (pageId === 'admin') { this.loadPasswordResets(); this.loadAccounts(); this.loadSettings(); this.loadBackups(); }
         if (pageId === 'dashboard' && this.roleKey && this.roleKey !== 'public') this.loadDashboard();
-        if (pageId === 'reports') this.loadDocumentLibrary();
+        if (pageId === 'reports') { this.loadDocumentLibrary(); const a = document.getElementById('gppb-asof'); if (a && !a.value) a.value = todayISO(); }
+        if (pageId === 'app') this.loadApp();
+        if (pageId === 'suppliers') this.loadSuppliers();
+        if (pageId === 'procurement' && this.roleKey === 'secretariat') this.loadApprovedAppLines();
+        if (!opts.fromHistory) {
+          const url = location.pathname + location.search + '#' + pageId;
+          try {
+            if (opts.replace || location.hash === '#' + pageId) history.replaceState({ page: pageId }, '', url);
+            else history.pushState({ page: pageId }, '', url);
+          } catch (e) { /* history not available: navigation still works without it */ }
+        }
       }
 
       switchSubTab(subTabId, activeBtn) {
@@ -5000,7 +5135,8 @@
                       unit,
                       mode,
                       category,
-                      timeline
+                      timeline,
+                      appId: parseInt(document.getElementById('form-app').value, 10) || null
                   })
               });
 
@@ -5033,6 +5169,7 @@
               this.renderPublic();
               this.renderSupplierLookup();
               document.getElementById('encode-form').reset();
+              this.onAppLineChange(); this.loadApprovedAppLines();
               document.getElementById('form-tend').min = '2000-01-01';   // fields go back to empty (placeholders show again)
               this.updateSchemaChecks();
 
@@ -5726,6 +5863,8 @@
           if (item.status === 'Recommended for Award') return { fn: 'stageAward', label: 'Issue NOA', icon: 'fa-file-signature' };
           if (item.status === 'Under Evaluation') return { wait: 'Awaiting BAC' };
           if (item.status === 'Awarded' && !item.contractNo) return { fn: 'recordContract', label: 'Record Contract', icon: 'fa-file-contract' };
+          if (item.status === 'Awarded' && item.contractNo && !item.implementation) return { fn: 'recordImplementation', label: item.category === 'Goods' ? 'Record PO' : 'Record NTP', icon: 'fa-file-circle-check' };
+          if (item.status === 'Awarded' && item.implementation && !item.implementation.acceptedDate) return { fn: 'recordDelivery', label: 'Record Delivery', icon: 'fa-truck-ramp-box' };
         }
         if (r === 'member') {
           if (item.status === 'Under Evaluation') return { fn: 'logResolution', label: 'Log Resolution', icon: 'fa-gavel' };
@@ -5955,6 +6094,7 @@
             </div>
           </div>`).join('')}</div>` : '<div class="text-gray-400 border border-dashed border-gray-300 rounded-lg p-4 text-center">No documents uploaded yet.</div>';
         const up = document.getElementById('docs-modal-upload');
+        this._maxUploadMb = Number(data.maxUploadMb) || 20;
         if (canEdit && up && !up.innerHTML) {
           const field = 'mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 bg-gray-50 text-xs focus:outline-none focus:border-[#A60E0D]';
           up.innerHTML = `<form id="doc-upload-form" class="border-t border-gray-100 pt-3 mt-3 space-y-2" onsubmit="event.preventDefault(); window.workspaceManager.uploadDocument('${id}')">
@@ -5974,6 +6114,10 @@
       async uploadDocument(id) {
         const file = document.getElementById('doc-file').files[0];
         if (!file) return this.modalError('Choose a file to upload.');
+        const maxMb = this._maxUploadMb || 20;
+        if (file.size > maxMb * 1024 * 1024) {               // BUG-003: refuse at once, nothing is sent
+          return this.modalError('The file is ' + (file.size / 1048576).toFixed(1) + ' MB. The limit is ' + maxMb + ' MB. Choose a smaller file.');
+        }
         const btn = document.getElementById('doc-upload-btn');
         if (btn.disabled) return;
         const form = new FormData();
@@ -6544,6 +6688,371 @@
         this.showToast(msg, tone || 'ok');
       }
 
+
+      /* ===== After the contract: Notice to Proceed / Purchase Order, delivery and acceptance ===== */
+      recordImplementation(id) {
+        const it = this.findItem(id); if (!it) return;
+        const isPO = it.category === 'Goods';
+        const label = isPO ? 'Purchase Order' : 'Notice to Proceed';
+        this.openModal({
+          title: 'Record ' + label,
+          subtitle: it.id + ' • contract ' + (it.contractNo || ''),
+          confirmText: 'Save ' + label,
+          body: `
+            <div class="bg-gray-50 border border-gray-200 rounded-lg p-3 text-[11px] text-gray-600">${isPO
+              ? 'For goods, the Purchase Order is the order to the supplier, issued after the contract.'
+              : 'For works and consulting services, the Notice to Proceed starts the contract implementation period.'}
+              Awarded to <strong>${esc(it.bidder || '—')}</strong>.</div>
+            ${this.wfInput('m-docno', label + ' No.', 'data-field="docNo" maxlength="50"', 'font-mono')}
+            ${this.wfInput('m-docdate', label + ' date', `type="date" data-field="docDate" value="${todayISO()}"`)}`,
+          onConfirm: () => {
+            const payload = { docNo: document.getElementById('m-docno').value.trim(), docDate: document.getElementById('m-docdate').value };
+            if (!payload.docNo || !payload.docDate) return this.modalError('Enter the ' + label + ' number and date.');
+            this.submitWorkflowStep(id, 'implementation', payload, 'Saving...', 'Save ' + label);
+            return false;
+          }
+        });
+      }
+
+      recordDelivery(id) {
+        const it = this.findItem(id); if (!it) return;
+        const im = it.implementation || {};
+        const label = im.type === 'PO' ? 'Purchase Order' : 'Notice to Proceed';
+        this.openModal({
+          title: it.category === 'Goods' ? 'Record Delivery and Acceptance' : 'Record Completion and Acceptance',
+          subtitle: it.id + ' • ' + label + ' ' + (im.docNo || ''),
+          confirmText: 'Save',
+          body: `
+            <div class="bg-gray-50 border border-gray-200 rounded-lg p-3 text-[11px] text-gray-600">${esc(label)} dated ${esc(fmtD(im.docDate))}. Inspection and acceptance can be added now or left empty and recorded later in this same step.</div>
+            ${this.wfInput('m-deliv', it.category === 'Goods' ? 'Delivery date' : 'Completion date', `type="date" data-field="deliveryDate" value="${esc(im.deliveryDate || todayISO())}"`)}
+            ${this.wfInput('m-accept', 'Inspection and acceptance date (optional)', 'type="date" data-field="acceptedDate"')}`,
+          onConfirm: () => {
+            const payload = { deliveryDate: document.getElementById('m-deliv').value, acceptedDate: document.getElementById('m-accept').value || null };
+            if (!payload.deliveryDate) return this.modalError('Enter the date.');
+            this.submitWorkflowStep(id, 'implementation/complete', payload, 'Saving...', 'Save');
+            return false;
+          }
+        });
+      }
+
+      /* ===== Annual Procurement Plan ===== */
+      async loadApprovedAppLines() {
+        const sel = document.getElementById('form-app'); if (!sel) return;
+        try {
+          const res = await fetch('/api/app', { credentials: 'same-origin' });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok || data.status !== 'success') return;
+          this._appLines = (data.lines || []).filter(l => l.status === 'Approved' && !l.used);
+          const keep = sel.value;
+          sel.innerHTML = '<option value="">— Not from the APP —</option>' + this._appLines.map(l =>
+            `<option value="${l.id}" ${String(l.id) === keep ? 'selected' : ''}>${esc(l.papCode)} — ${esc(l.title)} (${esc(peso(l.abc))})</option>`).join('');
+          document.getElementById('form-app-req').classList.toggle('hidden', !data.requireApprovedApp);
+          document.getElementById('form-app-hint').textContent = this._appLines.length
+            ? 'Choose an approved line to fill in the project, ABC, mode, category and unit. They then follow the approved plan.'
+            : (data.requireApprovedApp ? 'No approved, unused APP line is available. Add and submit one on the Annual Procurement Plan page.' : 'No approved, unused APP line is available.');
+        } catch (error) { /* the form still works without the list */ }
+      }
+
+      onAppLineChange() {
+        const sel = document.getElementById('form-app'); if (!sel) return;
+        const line = (this._appLines || []).find(l => String(l.id) === sel.value);
+        const ids = ['form-title', 'form-abc', 'form-unit', 'form-mode', 'form-category'];
+        if (line) {
+          document.getElementById('form-title').value = line.title;
+          document.getElementById('form-abc').value = String(line.abc);
+          document.getElementById('form-unit').value = line.unit;
+          document.getElementById('form-mode').value = line.mode;
+          document.getElementById('form-category').value = line.category;
+        }
+        ids.forEach(i => { const el = document.getElementById(i); if (el.tagName === 'SELECT') el.disabled = !!line; else el.readOnly = !!line; el.classList.toggle('bg-gray-100', !!line); });
+        this.updateSchemaChecks && this.updateSchemaChecks();
+      }
+
+      async loadApp(fy) {
+        const body = document.getElementById('app-body'); if (!body) return;
+        try {
+          const res = await fetch('/api/app' + (fy ? '?fy=' + encodeURIComponent(fy) : ''), { credentials: 'same-origin' });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok || data.status !== 'success') {
+            body.innerHTML = `<tr><td colspan="7" class="px-4 py-6 text-center text-gray-500">${esc(data.message || 'Could not load the plan.')}</td></tr>`;
+            return;
+          }
+          this._app = data;
+          this.renderApp();
+        } catch (error) {
+          body.innerHTML = '<tr><td colspan="7" class="px-4 py-6 text-center text-gray-500">Connection problem. Could not load the plan.</td></tr>';
+        }
+      }
+
+      renderApp() {
+        const d = this._app; if (!d) return;
+        const role = this.roleKey;
+        const years = Array.from(new Set([d.fiscalYear, ...(d.years || [])])).sort((a, b) => b - a);
+        document.getElementById('app-year').innerHTML = years.map(y => `<option ${y === d.fiscalYear ? 'selected' : ''}>${y}</option>`).join('');
+        document.getElementById('app-required').classList.toggle('hidden', !d.requireApprovedApp);
+        const card = (t, v, sub) => `<div class="bg-white border border-gray-200 rounded-xl p-3"><div class="text-[10px] uppercase tracking-wider text-gray-400">${t}</div><div class="text-lg font-bold text-gray-900">${v}</div><div class="text-[10px] text-gray-500">${sub}</div></div>`;
+        const c = d.counts || {}, t = d.byStatusAbc || {};
+        document.getElementById('app-summary').innerHTML =
+          card('Draft', c.Draft || 0, esc(peso(t.Draft || 0))) + card('Submitted', c.Submitted || 0, esc(peso(t.Submitted || 0))) +
+          card('Approved', c.Approved || 0, esc(peso(t.Approved || 0))) + card('Rejected', c.Rejected || 0, esc(peso(t.Rejected || 0))) +
+          card('Total ABC (not cancelled)', esc(peso(d.totalAbc || 0)), (c.Cancelled || 0) + ' cancelled');
+        const tone = { Draft: 'bg-gray-100 text-gray-700 border-gray-300', Submitted: 'bg-amber-50 text-amber-800 border-amber-200', Approved: 'bg-emerald-50 text-emerald-700 border-emerald-200', Rejected: 'bg-red-50 text-red-700 border-red-200', Cancelled: 'bg-gray-50 text-gray-400 border-gray-200' };
+        const btn = (fn, label, cls) => `<button type="button" onclick="window.workspaceManager.${fn}" class="px-2 py-1 rounded border text-[10px] font-bold cursor-pointer ${cls || 'border-gray-300 text-gray-700 hover:bg-gray-50'}">${label}</button>`;
+        const rows = (d.lines || []).map(l => {
+          const acts = [];
+          if (role === 'secretariat') {
+            if (l.status === 'Draft' || l.status === 'Rejected') acts.push(btn(`openAppForm(${l.id})`, 'Edit'));
+            if (l.status === 'Draft') acts.push(btn(`appAction(${l.id}, 'submit')`, 'Submit', 'border-[#A60E0D] text-[#A60E0D] hover:bg-red-50'));
+            if (['Draft', 'Submitted', 'Rejected'].includes(l.status) || (l.status === 'Approved' && !l.used)) acts.push(btn(`appCancel(${l.id})`, 'Cancel', 'border-red-300 text-red-700 hover:bg-red-50'));
+          }
+          if (role === 'member' && l.status === 'Submitted') {
+            acts.push(btn(`appDecide(${l.id}, 'approve')`, 'Approve', 'border-emerald-300 text-emerald-700 hover:bg-emerald-50'));
+            acts.push(btn(`appDecide(${l.id}, 'reject')`, 'Reject', 'border-red-300 text-red-700 hover:bg-red-50'));
+          }
+          const note = l.decisionRemarks ? `<div class="text-[10px] text-gray-500 mt-0.5">${esc(l.decisionRemarks)}</div>` : '';
+          const sched = [l.schedPosting, l.schedAward, l.schedContract].map(x => x || '—').join(' → ');
+          return `<tr class="hover:bg-gray-50"><td class="px-4 py-3 align-top font-mono font-bold text-[#A60E0D] whitespace-nowrap">${esc(l.papCode)}${l.early ? '<div class="text-[9px] text-gray-500 font-sans font-normal">Early procurement</div>' : ''}</td>
+            <td class="px-4 py-3 align-top min-w-[220px]"><div class="font-medium text-gray-900">${esc(l.title)}</div><div class="text-[10px] text-gray-400">${esc(l.unit)} • ${esc(l.fundSource)} (${esc(l.budgetClass)})</div></td>
+            <td class="px-4 py-3 align-top"><div>${esc(l.mode)}</div><div class="text-[10px] text-gray-400">${esc(l.category)}</div></td>
+            <td class="px-4 py-3 align-top text-right font-mono whitespace-nowrap">${esc(peso(l.abc))}</td>
+            <td class="px-4 py-3 align-top text-[10px] font-mono whitespace-nowrap" title="posting → award → contract">${esc(sched)}</td>
+            <td class="px-4 py-3 align-top"><span class="inline-block border rounded px-2 py-0.5 text-[10px] font-bold ${tone[l.status] || ''}">${esc(l.status)}</span>${l.procurementRef ? `<div class="text-[10px] text-gray-500 mt-0.5">→ ${esc(l.procurementRef)}</div>` : ''}${note}</td>
+            <td class="px-4 py-3 align-top text-right"><div class="flex flex-wrap gap-1 justify-end">${acts.join('') || '<span class="text-gray-300">—</span>'}</div></td></tr>`;
+        }).join('');
+        document.getElementById('app-body').innerHTML = rows || '<tr><td colspan="7" class="px-4 py-8 text-center text-gray-400">No APP lines for this fiscal year yet.</td></tr>';
+      }
+
+      openAppForm(id) {
+        const l = id ? (this._app.lines || []).find(x => x.id === id) : null;
+        const v = k => esc(l && l[k] != null ? l[k] : '');
+        const sel = (k, opts) => opts.map(o => `<option ${l && l[k] === o ? 'selected' : ''}>${esc(o)}</option>`).join('');
+        const inp = (idf, label, attrs, cls) => this.wfInput(idf, label, attrs, cls);
+        this.openModal({
+          wide: true,
+          title: l ? 'Edit APP line ' + l.papCode : 'New APP line',
+          subtitle: 'Fiscal year ' + (this._app ? this._app.fiscalYear : ''),
+          confirmText: l ? 'Save changes' : 'Save as Draft',
+          body: `<div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            ${inp('a-code', 'PAP code', `maxlength="40" value="${v('papCode')}" placeholder="e.g. 1000-001-2026"`, 'font-mono')}
+            ${inp('a-unit', 'PMO / end-user', `maxlength="150" value="${v('unit')}"`)}
+            <div class="sm:col-span-2">${inp('a-title', 'Project title', `maxlength="500" value="${v('title')}"`)}</div>
+            ${inp('a-abc', 'ABC (₱)', `inputmode="decimal" value="${l ? esc(l.abc) : ''}"`, 'font-mono')}
+            ${inp('a-fund', 'Source of funds', `maxlength="80" value="${l ? v('fundSource') : 'General Fund'}"`)}
+            <label class="block"><span class="text-[11px] font-bold uppercase tracking-wider text-gray-600">Mode of procurement</span>
+              <select id="a-mode" class="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 bg-gray-50 text-xs">${sel('mode', ['Public Bidding', 'Small Value Procurement (Sec. 53.9)', 'Shopping (Sec. 52)', 'Direct Contracting', 'Negotiated Procurement (Emergency)'])}</select></label>
+            <label class="block"><span class="text-[11px] font-bold uppercase tracking-wider text-gray-600">Category</span>
+              <select id="a-cat" class="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 bg-gray-50 text-xs">${sel('category', ['Infrastructure', 'Goods', 'Consulting Services'])}</select></label>
+            <label class="block"><span class="text-[11px] font-bold uppercase tracking-wider text-gray-600">Budget class</span>
+              <select id="a-bc" class="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 bg-gray-50 text-xs">${sel('budgetClass', ['MOOE', 'CO'])}</select></label>
+            <label class="flex items-center gap-2 pt-5 cursor-pointer"><input id="a-early" type="checkbox" ${l && l.early ? 'checked' : ''} class="w-4 h-4 accent-[#A60E0D]" /><span class="text-gray-600 text-xs">Early procurement activity</span></label>
+            ${inp('a-sp', 'Planned posting (month)', `type="month" value="${v('schedPosting')}"`)}
+            ${inp('a-sa', 'Planned award (month)', `type="month" value="${v('schedAward')}"`)}
+            ${inp('a-sc', 'Planned contract (month)', `type="month" value="${v('schedContract')}"`)}
+            ${inp('a-rem', 'Remarks (optional)', `maxlength="255" value="${v('remarks')}"`)}
+          </div>`,
+          onConfirm: () => {
+            const g = i => document.getElementById(i).value.trim();
+            const payload = { fiscalYear: this._app ? this._app.fiscalYear : undefined, papCode: g('a-code'), title: g('a-title'), unit: g('a-unit'),
+              abc: g('a-abc'), fundSource: g('a-fund'), mode: g('a-mode'), category: g('a-cat'), budgetClass: g('a-bc'),
+              early: document.getElementById('a-early').checked, schedPosting: g('a-sp') || null, schedAward: g('a-sa') || null,
+              schedContract: g('a-sc') || null, remarks: g('a-rem') || null };
+            if (!payload.papCode || !payload.title || !payload.unit || !payload.abc) return this.modalError('Enter the PAP code, project title, PMO / end-user and ABC.');
+            this.appRequest(id ? 'PUT' : 'POST', id ? '/api/app/' + id : '/api/app', payload, true);
+            return false;
+          }
+        });
+      }
+
+      async appRequest(method, url, payload, inModal) {
+        if (inModal && this._modalBusy) return;
+        if (inModal) this.setModalBusy(true, 'Saving...');
+        let res;
+        try { res = await this.sendJson(method, url, payload); }
+        catch (error) { if (inModal) { this.setModalBusy(false, 'Save'); this.modalError('Connection problem. Nothing was saved.'); } else this.showToast('Connection problem. Nothing was changed.', 'error'); return; }
+        if (inModal) this.setModalBusy(false, 'Save');
+        const data = res.data || {};
+        if (res.status === 401) { this._modalBusy = false; this.closeModal(); this.handleSessionExpired(data.message || 'Your session expired. Please sign in again.'); return; }
+        if (res.ok && data.status === 'success') {
+          if (inModal) this.closeModal();
+          this.showToast(data.message || 'Saved.', 'ok');
+          this.loadApp(this._app ? this._app.fiscalYear : undefined);
+          return;
+        }
+        const msg = (data.errors ? Object.values(data.errors).join(' ') : data.message) || 'Could not save.';
+        if (inModal) this.modalError(msg); else this.showToast(msg, 'error');
+      }
+
+      appAction(id, action) { this.appRequest('POST', '/api/app/' + id + '/' + action, {}, false); }
+
+      appDecide(id, decision) {
+        const l = (this._app.lines || []).find(x => x.id === id); if (!l) return;
+        const reject = decision === 'reject';
+        this.openModal({
+          title: (reject ? 'Reject ' : 'Approve ') + l.papCode, subtitle: l.title, confirmText: reject ? 'Reject line' : 'Approve line',
+          body: `<div class="bg-gray-50 border border-gray-200 rounded-lg p-3 text-[11px] text-gray-600">ABC ${esc(peso(l.abc))} • ${esc(l.mode)} • ${esc(l.category)}</div>
+            ${this.wfInput('a-reason', reject ? 'Reason (required)' : 'Remarks (optional)', 'maxlength="255"')}`,
+          onConfirm: () => {
+            const remarks = document.getElementById('a-reason').value.trim();
+            if (reject && !remarks) return this.modalError('Enter the reason for rejecting this line.');
+            this.appRequest('POST', '/api/app/' + id + '/decision', { decision, remarks }, true);
+            return false;
+          }
+        });
+      }
+
+      appCancel(id) {
+        const l = (this._app.lines || []).find(x => x.id === id); if (!l) return;
+        this.openModal({
+          title: 'Cancel ' + l.papCode, subtitle: l.title, confirmText: 'Cancel this line',
+          body: this.wfInput('a-reason', 'Reason (required)', 'maxlength="255"'),
+          onConfirm: () => {
+            const reason = document.getElementById('a-reason').value.trim();
+            if (!reason) return this.modalError('Enter the reason for cancelling this line.');
+            this.appRequest('POST', '/api/app/' + id + '/cancel', { reason }, true);
+            return false;
+          }
+        });
+      }
+
+      /* ===== Suppliers ===== */
+      async loadSuppliers() {
+        const body = document.getElementById('sup-body'); if (!body) return;
+        try {
+          const res = await fetch('/api/suppliers', { credentials: 'same-origin' });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok || data.status !== 'success') { body.innerHTML = `<tr><td colspan="7" class="px-4 py-6 text-center text-gray-500">${esc(data.message || 'Could not load the suppliers.')}</td></tr>`; return; }
+          this._suppliers = data;
+          this.renderSuppliers();
+        } catch (error) { body.innerHTML = '<tr><td colspan="7" class="px-4 py-6 text-center text-gray-500">Connection problem. Could not load the suppliers.</td></tr>'; }
+      }
+
+      renderSuppliers() {
+        const d = this._suppliers; if (!d) return;
+        const note = document.getElementById('sup-note');
+        note.classList.remove('hidden');
+        note.className = 'text-[11px] rounded-lg px-3 py-2 border ' + (d.encryption ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-amber-50 border-amber-200 text-amber-800');
+        note.innerHTML = d.encryption ? '<i class="fa-solid fa-lock mr-1"></i>TINs are stored encrypted.' : '<i class="fa-solid fa-lock-open mr-1"></i>No field-encryption key is configured, so TINs are stored as plain text. See README, "Encryption of personal data".';
+        const term = (document.getElementById('sup-search').value || '').toLowerCase().trim();
+        const list = (d.suppliers || []).filter(s => !term || [s.name, s.tin, s.philgepsRegNo, s.address, (s.representatives || []).map(r => r.name).join(' ')].join(' ').toLowerCase().includes(term));
+        document.getElementById('sup-body').innerHTML = list.length ? list.map(s => `
+          <tr class="hover:bg-gray-50"><td class="px-4 py-3 align-top min-w-[200px]"><div class="font-medium text-gray-900">${esc(s.name)}</div><div class="text-[10px] text-gray-400">${s.dataSource === 'sample' ? 'Sample record' : 'Registered by the City'}</div></td>
+            <td class="px-4 py-3 align-top text-[11px]">${esc([s.address, s.city, s.province].filter(Boolean).join(', ')) || '—'}</td>
+            <td class="px-4 py-3 align-top font-mono whitespace-nowrap">${esc(s.tin || '—')}</td>
+            <td class="px-4 py-3 align-top font-mono whitespace-nowrap">${esc(s.philgepsRegNo || '—')}</td>
+            <td class="px-4 py-3 align-top text-[11px]">${(s.representatives || []).map(r => esc(r.name) + (r.position ? ' <span class="text-gray-400">(' + esc(r.position) + ')</span>' : '')).join('<br>') || '—'}</td>
+            <td class="px-4 py-3 align-top text-right font-mono">${s.bids} / ${s.awards}</td>
+            <td class="px-4 py-3 align-top text-right">${d.canEdit && s.editable ? `<button type="button" onclick="window.workspaceManager.openSupplierForm(${s.id})" class="px-2 py-1 rounded border border-gray-300 text-[10px] font-bold text-gray-700 hover:bg-gray-50 cursor-pointer">Edit</button>` : '<span class="text-gray-300">—</span>'}</td></tr>`).join('')
+          : '<tr><td colspan="7" class="px-4 py-8 text-center text-gray-400">No suppliers found.</td></tr>';
+      }
+
+      openSupplierForm(id, confirmSimilar) {
+        const s = id ? (this._suppliers.suppliers || []).find(x => x.id === id) : null;
+        const v = k => esc(s && s[k] != null ? s[k] : '');
+        const reps = s ? (s.representatives || []).map(r => r.name + (r.position ? ', ' + r.position : '')).join('\n') : '';
+        this.openModal({
+          wide: true,
+          title: s ? 'Edit supplier' : 'Register supplier',
+          subtitle: s ? s.name : 'Business details as on the PhilGEPS registration',
+          confirmText: s ? 'Save changes' : 'Register',
+          body: `<div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div class="sm:col-span-2">${this.wfInput('s-name', 'Business name', `maxlength="255" value="${v('name')}"`)}</div>
+            <div class="sm:col-span-2">${this.wfInput('s-addr', 'Address', `maxlength="255" value="${v('address')}"`)}</div>
+            ${this.wfInput('s-city', 'City / municipality', `maxlength="100" value="${v('city')}"`)}
+            ${this.wfInput('s-prov', 'Province', `maxlength="100" value="${v('province')}"`)}
+            ${this.wfInput('s-tin', 'TIN (optional)', `maxlength="20" placeholder="000-000-000-000" value="${v('tin')}"`, 'font-mono')}
+            ${this.wfInput('s-reg', 'PhilGEPS registration no. (optional)', `maxlength="40" value="${v('philgepsRegNo')}"`, 'font-mono')}
+            <label class="block sm:col-span-2"><span class="text-[11px] font-bold uppercase tracking-wider text-gray-600">Representatives (one per line: name, position)</span>
+              <textarea id="s-reps" rows="3" class="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 bg-gray-50 text-xs focus:outline-none focus:border-[#A60E0D]">${esc(reps)}</textarea></label>
+          </div>`,
+          onConfirm: () => {
+            const g = i => document.getElementById(i).value.trim();
+            const representatives = document.getElementById('s-reps').value.split('\n').map(x => x.trim()).filter(Boolean).map(x => {
+              const i = x.indexOf(','); return i < 0 ? { name: x, position: '' } : { name: x.slice(0, i).trim(), position: x.slice(i + 1).trim() };
+            });
+            const payload = { name: g('s-name'), address: g('s-addr'), city: g('s-city'), province: g('s-prov'), tin: g('s-tin'), philgepsRegNo: g('s-reg'), representatives };
+            if (!payload.name || !payload.address || !payload.city || !payload.province) return this.modalError('Enter the business name, address, city and province.');
+            this.saveSupplier(id, payload);
+            return false;
+          }
+        });
+      }
+
+      async saveSupplier(id, payload) {
+        if (this._modalBusy) return;
+        this.setModalBusy(true, 'Saving...');
+        let res;
+        try { res = await this.sendJson(id ? 'PUT' : 'POST', id ? '/api/suppliers/' + id : '/api/suppliers', payload); }
+        catch (error) { this.setModalBusy(false, 'Register'); this.modalError('Connection problem. Nothing was saved.'); return; }
+        this.setModalBusy(false, id ? 'Save changes' : 'Register');
+        const data = res.data || {};
+        if (res.status === 401) { this._modalBusy = false; this.closeModal(); this.handleSessionExpired(data.message || 'Your session expired. Please sign in again.'); return; }
+        if (res.ok && data.status === 'success') { this.closeModal(); this.showToast(data.message || 'Saved.', 'ok'); this.loadSuppliers(); this.renderSupplierLookup && this.renderSupplierLookup(); return; }
+        if (res.status === 409 && data.code === 'similar_supplier') {
+          if (window.confirm(data.message + '\n\nPress OK if this is a different business, and register it anyway.')) this.saveSupplier(id, Object.assign({}, payload, { confirmSimilar: true }));
+          return;
+        }
+        this.modalError((data.errors ? Object.values(data.errors).join(' ') : data.message) || 'Could not save the supplier.');
+      }
+
+      /* ===== Admin: backups and data protection ===== */
+      async loadBackups() {
+        if (this.roleKey !== 'admin') return;
+        const body = document.getElementById('backup-body'); if (!body) return;
+        try {
+          const res = await fetch('/api/admin/backups', { credentials: 'same-origin' });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok || data.status !== 'success') throw new Error(data.message || 'HTTP ' + res.status);
+          const p = data.pii || {};
+          const pii = document.getElementById('backup-pii');
+          if (p.enabled) {
+            const plain = (p.plainTins || 0) + (p.plainEmails || 0);
+            pii.className = 'text-[11px] rounded-lg px-3 py-2 border ' + (plain ? 'bg-amber-50 border-amber-200 text-amber-800' : 'bg-emerald-50 border-emerald-200 text-emerald-800');
+            pii.innerHTML = '<i class="fa-solid fa-lock mr-1"></i>Personal data encryption is ON (TINs and staff e-mails).' + (plain ? ` ${p.plainTins || 0} TIN(s) and ${p.plainEmails || 0} e-mail(s) are still plain text: run <code>python backend/migrate_round5.py</code>.` : ' No plain-text values remain.');
+          } else {
+            pii.className = 'text-[11px] rounded-lg px-3 py-2 border bg-amber-50 border-amber-200 text-amber-800';
+            pii.innerHTML = '<i class="fa-solid fa-lock-open mr-1"></i>Personal data encryption is OFF: no key is configured, so TINs and e-mails are stored as plain text. See README, "Encryption of personal data".';
+          }
+          document.getElementById('backup-info').textContent = 'Kept in ' + (data.folder || '') + ' (the newest ' + (data.keep || '') + ' are kept).';
+          body.innerHTML = (data.backups || []).length ? data.backups.map(b => `<tr><td class="px-3 py-2 font-mono text-[11px]">${esc(b.name)}</td><td class="px-3 py-2">${esc(b.created)}</td>
+            <td class="px-3 py-2 text-right font-mono">${(b.bytes / 1048576).toFixed(2)} MB</td>
+            <td class="px-3 py-2 text-right whitespace-nowrap"><a href="/api/admin/backups/${encodeURIComponent(b.name)}" class="px-2 py-1 rounded border border-gray-300 text-[10px] font-bold text-gray-700 hover:bg-gray-50"><i class="fa-solid fa-download mr-1"></i>Download</a>
+              <button type="button" onclick="window.workspaceManager.verifyBackup('${esc(b.name)}')" class="px-2 py-1 rounded border border-gray-300 text-[10px] font-bold text-gray-700 hover:bg-gray-50 cursor-pointer">Check</button></td></tr>`).join('')
+            : '<tr><td colspan="4" class="px-3 py-6 text-center text-gray-400">No backups yet. Press "Back up now".</td></tr>';
+        } catch (error) {
+          console.error('Backups not loaded:', error);
+          document.getElementById('backup-pii').textContent = 'Could not load the backups.';
+        }
+      }
+
+      async makeBackup() {
+        const btn = document.getElementById('backup-now');
+        if (btn.disabled) return;
+        btn.disabled = true; btn.classList.add('opacity-60'); btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i>Backing up...';
+        try {
+          const res = await this.sendJson('POST', '/api/admin/backups', {});
+          this.showToast((res.data && res.data.message) || (res.ok ? 'Backup created.' : 'Backup failed.'), res.ok ? 'ok' : 'error');
+        } catch (error) { this.showToast('Connection problem. Check the list before trying again.', 'error'); }
+        finally { btn.disabled = false; btn.classList.remove('opacity-60'); btn.innerHTML = '<i class="fa-solid fa-floppy-disk mr-1"></i>Back up now'; }
+        this.loadBackups();
+      }
+
+      async verifyBackup(name) {
+        try {
+          const res = await fetch('/api/admin/backups/' + encodeURIComponent(name) + '/verify', { credentials: 'same-origin' });
+          const data = await res.json().catch(() => ({}));
+          if (res.ok && data.ok) this.showToast(name + ' passed the check.', 'ok');
+          else this.showToast(name + ': ' + ((data.problems || []).join('; ') || data.message || 'the check failed.'), 'error');
+        } catch (error) { this.showToast('Connection problem. The backup was not checked.', 'error'); }
+      }
+
+      /* ===== PMR in the GPPB form ===== */
+      downloadGppbPmr() {
+        const asOf = (document.getElementById('gppb-asof') || {}).value || todayISO();
+        const a = document.createElement('a');
+        a.href = '/api/reports/pmr-gppb.xlsx?asOf=' + encodeURIComponent(asOf);
+        document.body.appendChild(a); a.click(); a.remove();
+      }
+
       /* ===== Modal ===== */
       openModal(cfg) {
         this._modalConfirm = cfg.onConfirm;
@@ -6845,6 +7354,7 @@
         set('cfg-f-bids', v.followup_bids_days); set('cfg-f-res', v.followup_resolution_days);
         set('cfg-f-award', v.followup_award_days); set('cfg-f-contract', v.followup_contract_days);
         document.getElementById('cfg-sync').checked = String(v.require_philgeps_ref) === '1';
+        document.getElementById('cfg-app').checked = String(v.require_approved_app) === '1';
         const sel = document.getElementById('cfg-entity');
         sel.innerHTML = '<option value="">— Not set (new records cannot be saved) —</option>'
           + (data.entities || []).map(e => `<option value="${e.id}" ${String(e.id) === String(v.home_procuring_entity_id) ? 'selected' : ''}>${esc(e.name)}${e.city ? ' — ' + esc(e.city) : ''}</option>`).join('');
@@ -6859,6 +7369,7 @@
         const payload = {
           active_fiscal_year: val('cfg-fy'), deadline_alert_days: val('cfg-alert'),
           require_philgeps_ref: document.getElementById('cfg-sync').checked,
+          require_approved_app: document.getElementById('cfg-app').checked,
           home_procuring_entity_id: document.getElementById('cfg-entity').value,
           newEntityName: val('cfg-entity-new'),
           followup_bids_days: val('cfg-f-bids'), followup_resolution_days: val('cfg-f-res'),

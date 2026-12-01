@@ -15,6 +15,10 @@ from dashboard_api import dashboard_bp             # dashboard figures computed 
 from admin_api import admin_bp                     # Super Admin: accounts and system settings
 from documents_api import documents_bp, MAX_UPLOAD_MB   # uploaded procurement documents
 from reports_api import reports_bp                 # PMR as Excel (.xlsx)
+from app_plan_api import app_plan_bp           # Annual Procurement Plan: encoding and approval
+from suppliers_api import suppliers_bp           # supplier registration
+from backup_api import backup_bp                 # Super Admin: backups and security status
+from pmr_gppb import pmr_gppb_bp                 # PMR in the layout of the GPPB form
 import graph_autosync                              # keeps Neo4j in step with MariaDB after every save
 
 STAFF_ROLES = ("secretariat", "member", "admin")
@@ -57,13 +61,20 @@ app.register_blueprint(dashboard_bp)     # GET /api/dashboard
 app.register_blueprint(admin_bp)         # /api/admin/users, /api/admin/settings
 app.register_blueprint(documents_bp)     # /api/documents..., /api/public/documents...
 app.register_blueprint(reports_bp)       # /api/reports/pmr.xlsx, /api/public/reports/pmr.xlsx
+app.register_blueprint(app_plan_bp)     # /api/app ... (APP lines, submit, decision, cancel)
+app.register_blueprint(suppliers_bp)     # /api/suppliers
+app.register_blueprint(backup_bp)        # /api/admin/backups
+app.register_blueprint(pmr_gppb_bp)      # /api/reports/pmr-gppb.xlsx
 graph_autosync.start()                   # background MariaDB -> Neo4j sync + one catch-up sync at start-up
 
 
 # Serve the existing staff frontend
 @app.route("/")
 def index():
-    return send_from_directory(PROJECT_DIR, FRONTEND_FILE)
+    response = send_from_directory(PROJECT_DIR, FRONTEND_FILE)
+    # Never keep the page in the browser's back/forward cache: after sign-out, Back must not redisplay it.
+    response.headers["Cache-Control"] = "no-store"
+    return response
 
 
 # Local copies of Tailwind and Font Awesome (vendor/), so the pages work

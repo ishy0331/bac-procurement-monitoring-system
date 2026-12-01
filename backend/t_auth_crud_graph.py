@@ -119,6 +119,8 @@ CREATE TABLE award_notices (award_id INTEGER PRIMARY KEY, procurement_id INTEGER
 CREATE TABLE persons (person_id INTEGER PRIMARY KEY, full_name TEXT);
 CREATE TABLE supplier_representatives (supplier_id INTEGER, person_id INTEGER, position TEXT);
 CREATE TABLE contracts (contract_id INTEGER PRIMARY KEY, contract_no TEXT, contract_date TIMESTAMP);
+CREATE TABLE annual_procurement_plan (app_id INTEGER PRIMARY KEY, procurement_id INTEGER, pap_code TEXT, abc NUMERIC);
+CREATE TABLE implementation_docs (impl_id INTEGER PRIMARY KEY, procurement_id INTEGER, doc_type TEXT, doc_no TEXT, doc_date DATE, delivery_date DATE, accepted_date DATE);
 CREATE VIEW v_award_graph_records AS SELECT NULL AS award_id, NULL AS procurement_id, NULL AS supplier_id,
   NULL AS bid_id, NULL AS notice_no, NULL AS award_date, NULL AS published_date, NULL AS awarded_amount,
   NULL AS award_basis, NULL AS lot_no, NULL AS contract_id, NULL AS contract_no, NULL AS certifier_id,

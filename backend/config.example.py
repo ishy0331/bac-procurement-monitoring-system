@@ -56,3 +56,13 @@ AUTO_GRAPH_SYNC = True
 # Default: <project folder>\uploads. Create the table once with:  python backend\migrate_documents.py
 # UPLOAD_DIR = r"C:\Users\acer\bac-procurement-monitoring-system\uploads"
 MAX_UPLOAD_MB = 20
+
+# ---- Time zone used for "today" in date checks (backend/clock.py) ----
+# The server may run on UTC; dates must follow the City's clock. Default "Asia/Manila".
+# TIMEZONE = "Asia/Manila"
+
+# ---- Backups (backend/backup_service.py) and encryption of personal data (backend/field_crypto.py) ----
+# BACKUP_DIR = r"/home/azureuser/bac/backups"     # default: <project folder>/backups
+# BACKUP_KEEP = 14                                  # newest backups kept
+# Field-encryption key: prefer the environment variable BAC_FIELD_KEY. Create one with: python backend/field_crypto.py genkey
+# FIELD_ENCRYPTION_KEY = ""

@@ -20,6 +20,7 @@ Returned blocks
 
 from collections import defaultdict
 from datetime import date, datetime
+from clock import now_local, today_local
 
 from flask import Blueprint, current_app, jsonify
 
@@ -84,7 +85,7 @@ def _int_setting(settings, key, default):
 
 
 def build_dashboard(cur, today=None):
-    today = today or date.today()
+    today = today or today_local()
     settings = _settings(cur)
     rules = {k: _int_setting(settings, k, v) for k, v in FOLLOW_UP_DEFAULTS.items()}
     alert_days = _int_setting(settings, "deadline_alert_days", 3)
@@ -306,7 +307,7 @@ def build_dashboard(cur, today=None):
 
     return {
         "fiscalYear": settings.get("active_fiscal_year"),
-        "generatedAt": datetime.now().strftime("%Y-%m-%d %H:%M"),
+        "generatedAt": now_local().strftime("%Y-%m-%d %H:%M"),
         "kpis": kpis, "stages": [{"name": s, "count": stages.get(s, 0)} for s in STATUSES], "timeliness": timeliness,
         "suppliers": suppliers, "concentration": {"topShare": top_share, "hhi": hhi,
                                                   "supplierCount": len(top)},

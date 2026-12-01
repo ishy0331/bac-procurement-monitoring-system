@@ -27,6 +27,7 @@ import re
 from flask import Blueprint, current_app, g, jsonify, request
 from werkzeug.security import generate_password_hash
 
+import field_crypto
 from auth import ROLE_LABELS, make_temporary_password, require_role
 from procurement_api import ApiError, ValidationError, json_error, log_activity, normalize_key, run_write
 from db import get_db_connection
@@ -45,7 +46,8 @@ INT_SETTINGS = {                       # key -> (min, max, label)
 }
 SETTING_DEFAULTS = {"active_fiscal_year": "2026", "deadline_alert_days": "3", "require_philgeps_ref": "1",
                     "home_procuring_entity_id": "", "followup_bids_days": "2", "followup_resolution_days": "15",
-                    "followup_award_days": "15", "followup_contract_days": "10"}
+                    "followup_award_days": "15", "followup_contract_days": "10",
+                    "require_approved_app": "0"}
 
 
 def _iso_dt(value):
@@ -53,7 +55,8 @@ def _iso_dt(value):
 
 
 def _user_json(u, me):
-    return {"userId": u["user_id"], "username": u["username"], "fullName": u["full_name"], "email": u["email"],
+    return {"userId": u["user_id"], "username": u["username"], "fullName": u["full_name"],
+            "email": field_crypto.safe_decrypt(u["email"]),
             "role": u["role"], "roleLabel": ROLE_LABELS.get(u["role"], u["role"]), "status": u["status"],
             "lastLoginAt": _iso_dt(u.get("last_login_at")), "isYou": u["user_id"] == me}
 
@@ -103,6 +106,28 @@ def _clean_account(data, errors, *, with_username):
     return out
 
 
+def _email_sql(email):
+    """(column list, placeholders, values) for saving an e-mail: encrypted + keyed hash when a field key is
+    configured (users.email_hash exists after migrate_round5.py), plain otherwise."""
+    if field_crypto.enabled():
+        return "email, email_hash", "%s, %s", (field_crypto.encrypt(email), field_crypto.blind_index(email))
+    return "email", "%s", (email,)
+
+
+def _email_taken(cur, email, exclude_id=None):
+    """Is this e-mail used by another account? Plain rows are compared directly, encrypted rows by keyed hash."""
+    sql, params = "SELECT user_id FROM users WHERE (email = %s", [email]
+    if field_crypto.enabled():
+        sql += " OR email_hash = %s"
+        params.append(field_crypto.blind_index(email))
+    sql += ")"
+    if exclude_id is not None:
+        sql += " AND user_id <> %s"
+        params.append(exclude_id)
+    cur.execute(sql, tuple(params))
+    return cur.fetchone() is not None
+
+
 def _lock_user(cur, user_id):
     cur.execute("SELECT user_id, username, full_name, email, role, status, last_login_at FROM users "
                 "WHERE user_id = %s FOR UPDATE", (user_id,))
@@ -150,18 +175,20 @@ def create_user():
         a = _clean_account(_payload(), errors, with_username=True)
         if errors:
             raise ValidationError(errors)
-        cur.execute("SELECT username, email FROM users WHERE username = %s OR email = %s", (a["username"], a["email"]))
-        for row in cur.fetchall():
-            if row["username"].lower() == a["username"].lower():
-                errors["username"] = "This username is already used."
-            if (row["email"] or "").lower() == a["email"].lower():
-                errors["email"] = "This e-mail is already used by another account."
+        cur.execute("SELECT username FROM users WHERE username = %s", (a["username"],))
+        if cur.fetchone():
+            errors["username"] = "This username is already used."
+        if _email_taken(cur, a["email"]):
+            errors["email"] = "This e-mail is already used by another account."
         if errors:
             raise ValidationError(errors)
         temp = make_temporary_password()
-        cur.execute("INSERT INTO users (username, full_name, email, password_hash, role, status, failed_login_count, "
-                    "locked_until, last_login_at) VALUES (%s, %s, %s, %s, %s, 'Pending activation', 0, NULL, NULL)",
-                    (a["username"], a["fullName"], a["email"], generate_password_hash(temp, method="scrypt"), a["role"]))
+        mail_cols, mail_marks, mail_vals = _email_sql(a["email"])
+        cur.execute("INSERT INTO users (username, full_name, " + mail_cols + ", password_hash, role, status, "
+                    "failed_login_count, locked_until, last_login_at) VALUES (%s, %s, " + mail_marks +
+                    ", %s, %s, 'Pending activation', 0, NULL, NULL)",
+                    (a["username"], a["fullName"], *mail_vals, generate_password_hash(temp, method="scrypt"),
+                     a["role"]))
         new_id = cur.lastrowid
         log_activity(cur, "Account created",
                      f"{a['username']} ({ROLE_LABELS[a['role']]}) created as Pending activation; a temporary "
@@ -189,16 +216,28 @@ def update_user(user_id):
             if row["role"] == "admin" and admins == {user_id}:
                 raise ApiError("This is the last active Super Admin; its role cannot be changed.", 409,
                                code="last_admin")
-        cur.execute("SELECT user_id FROM users WHERE email = %s AND user_id <> %s", (a["email"], user_id))
-        if cur.fetchone():
+        if _email_taken(cur, a["email"], exclude_id=user_id):
             raise ValidationError({"email": "This e-mail is already used by another account."})
+        old_email = field_crypto.safe_decrypt(row["email"])
         changes = [f"{label}: {old} -> {new}" for label, old, new in (
-            ("name", row["full_name"], a["fullName"]), ("e-mail", row["email"], a["email"]),
+            ("name", row["full_name"], a["fullName"]),
             ("role", ROLE_LABELS.get(row["role"], row["role"]), ROLE_LABELS[a["role"]])) if old != new]
-        if not changes:
+        email_changed = (old_email or "").lower() != a["email"].lower() or (
+            field_crypto.enabled() and not field_crypto.is_encrypted(row["email"]))
+        if (old_email or "").lower() != a["email"].lower():
+            changes.append("e-mail changed")           # the addresses themselves are never written to the audit log
+        if not changes and not email_changed:
             return {"message": "No changes."}
-        cur.execute("UPDATE users SET full_name = %s, email = %s, role = %s WHERE user_id = %s",
-                    (a["fullName"], a["email"], a["role"], user_id))
+        if not changes:
+            changes = ["e-mail stored encrypted"]
+        if email_changed:
+            mail_cols, _, mail_vals = _email_sql(a["email"])
+            sets = ", ".join(f"{c.strip()} = %s" for c in mail_cols.split(","))
+            cur.execute(f"UPDATE users SET full_name = %s, {sets}, role = %s WHERE user_id = %s",
+                        (a["fullName"], *mail_vals, a["role"], user_id))
+        else:
+            cur.execute("UPDATE users SET full_name = %s, role = %s WHERE user_id = %s",
+                        (a["fullName"], a["role"], user_id))
         log_activity(cur, "Account updated", f"{row['username']}: " + "; ".join(changes) + "."
                      + (" Open sessions of this user end (role changed)." if a["role"] != row["role"] else ""),
                      entity_type="user", entity_id=user_id)
@@ -302,6 +341,7 @@ def save_settings():
                 errors[key] = f"{label}: enter a whole number from {lo} to {hi}."
             clean[key] = str(int(raw)) if raw.isdigit() else raw
         clean["require_philgeps_ref"] = "1" if data.get("require_philgeps_ref") in (True, "1", 1) else "0"
+        clean["require_approved_app"] = "1" if data.get("require_approved_app") in (True, "1", 1) else "0"
 
         entity_id = data.get("home_procuring_entity_id")
         new_entity = " ".join(str(data.get("newEntityName") or "").split())

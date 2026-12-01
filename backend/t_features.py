@@ -109,7 +109,7 @@ sys.modules["db"] = fake_db
 SCHEMA = """
 CREATE TABLE users (user_id INTEGER PRIMARY KEY, username TEXT UNIQUE, full_name TEXT, email TEXT UNIQUE,
   password_hash TEXT, role TEXT, status TEXT, failed_login_count INTEGER DEFAULT 0,
-  locked_until TIMESTAMP, last_login_at TIMESTAMP);
+  locked_until TIMESTAMP, last_login_at TIMESTAMP, email_hash TEXT);
 CREATE TABLE activity_log (log_id INTEGER PRIMARY KEY, user_id INTEGER, actor_label TEXT, action TEXT,
   detail TEXT, tone TEXT, entity_type TEXT, entity_id INTEGER, ip_address TEXT,
   created_at TIMESTAMP DEFAULT (datetime('now','localtime')));
@@ -138,6 +138,16 @@ CREATE TABLE award_notices (award_id INTEGER PRIMARY KEY, procurement_id INTEGER
   lot_no INTEGER, lot_description TEXT, lot_quantity TEXT, certified_by_person_id INTEGER, certifier_role TEXT,
   issued_by INTEGER);
 CREATE TABLE persons (person_id INTEGER PRIMARY KEY, full_name TEXT, match_key TEXT);
+CREATE TABLE annual_procurement_plan (app_id INTEGER PRIMARY KEY, fiscal_year INTEGER NOT NULL, pap_code TEXT NOT NULL,
+  title TEXT NOT NULL, end_user_unit TEXT NOT NULL, procurement_class TEXT NOT NULL, mode_id INTEGER NOT NULL,
+  abc NUMERIC NOT NULL, fund_source TEXT NOT NULL DEFAULT 'General Fund', budget_class TEXT NOT NULL DEFAULT 'MOOE',
+  early_procurement INTEGER NOT NULL DEFAULT 0, sched_posting TEXT, sched_award TEXT, sched_contract TEXT,
+  status TEXT NOT NULL DEFAULT 'Draft', remarks TEXT, submitted_at TIMESTAMP, decided_by INTEGER, decided_at TIMESTAMP,
+  decision_remarks TEXT, procurement_id INTEGER UNIQUE, created_by INTEGER, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_by INTEGER, updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, UNIQUE (fiscal_year, pap_code));
+CREATE TABLE implementation_docs (impl_id INTEGER PRIMARY KEY, procurement_id INTEGER NOT NULL UNIQUE, doc_type TEXT NOT NULL,
+  doc_no TEXT NOT NULL UNIQUE, doc_date DATE NOT NULL, delivery_date DATE, accepted_date DATE, issued_by INTEGER,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE supplier_representatives (supplier_id INTEGER, person_id INTEGER, position TEXT);
 CREATE VIEW v_award_graph_records AS SELECT NULL AS award_id, NULL AS procurement_id, NULL AS supplier_id,
   NULL AS bid_id, NULL AS notice_no, NULL AS award_date, NULL AS published_date, NULL AS awarded_amount,
@@ -155,7 +165,8 @@ CREATE TABLE procurement_documents (document_id INTEGER PRIMARY KEY, procurement
 from werkzeug.security import generate_password_hash  # noqa: E402
 
 PW = {"sec": "SecretariatPass123", "admin": "AdminPass12345", "mem": "MemberPass12345"}
-TODAY = date.today()
+import clock  # noqa: E402  (the system's own "today": Asia/Manila, not the server's clock)
+TODAY = clock.today_local()
 with sqlite3.connect(DB_FILE) as c:
     c.executescript(SCHEMA)
     for uid, uname, role, pw in ((1, "t_secretariat", "secretariat", PW["sec"]),
@@ -632,15 +643,16 @@ print("=== P. Notice of Award before the bidding period closed (2026-11-25) ==="
 _seq = [0]
 
 
-def flow(deadline_offset, res_offset):
+def flow(deadline_offset, res_offset, category="Goods"):
     """New procurement taken to 'Recommended for Award': notice posted 30 days ago with the given deadline."""
     _seq[0] += 1
     r = sec.post("/api/procurements", headers=H, json={"title": f"Premature award test {_seq[0]}", "abc": "250000",
-                 "unit": "Test Unit", "mode": "Public Bidding", "category": "Goods"})
+                 "unit": "Test Unit", "mode": "Public Bidding", "category": category})
     ref = r.get_json()["procurement"]["id"]
     sec.post(f"/api/procurements/{ref}/notice", headers=H, json={"noticeType": "ITB", "philgepsRef": f"1268{_seq[0]:04d}",
              "publishedDate": d(-30), "deadline": d(deadline_offset)})
-    names = ["Alpha Quarry Works", "Bayside Hardware Trading", "Cedar Medical Supply", "Delta Printing House"]
+    names = ["Alpha Quarry Works", "Bayside Hardware Trading", "Cedar Medical Supply", "Delta Printing House",
+             "Echo Tile Center", "Foxtrot Lumber Yard", "Golf Paint Depot", "Hotel Steel Works", "India Cement Corp"]
     sec.post(f"/api/procurements/{ref}/bids", headers=H, json={"bids": [{"supplier": names[_seq[0] - 1], "amount": "200000"}]})
     bid = sec.get(f"/api/procurements/{ref}/workflow").get_json()["bids"][0]["bidId"]
     r = mem.post(f"/api/procurements/{ref}/resolution", headers=H, json={"resolutionNo": f"BAC-P-{_seq[0]}", "recommendation": "SCRB",
@@ -686,6 +698,175 @@ with sqlite3.connect(DB_FILE) as c:
 flags1 = [f for f in sec.get("/api/dashboard").get_json()["flags"] if f["type"] == "early_award"]
 check("an award dated before the deadline appears under indicators for review", any(f["id"] == ref_past for f in flags1)
       and "submission deadline" in flags1[0]["detail"], flags1)
+
+# ============================================================================================
+print("=== Q. QA round 4 (2026-12-01): date checks follow Manila time, supplier spelling variants ===")
+import workflow_api  # noqa: E402
+
+# BUG-004: the server may be on UTC. Pretend the City's clock is one day ahead of the date the checks were using.
+_real_now = clock.now_local
+clock.now_local = lambda: _real_now() + timedelta(days=1)
+try:
+    check("clock.today_local follows the patched City clock", clock.today_local() == TODAY + timedelta(days=1))
+    ref_c, r = flow(-9, 1)                       # resolution dated 'tomorrow' by the old clock = today by the City's clock
+    check("a resolution dated today (City time) is accepted, not 'in the future'", r.status_code == 200, r.get_json())
+    r = award(ref_c, 1, "NOA-Q-TODAY")
+    check("an award dated today (City time) after the deadline is accepted", r.status_code == 200, r.get_json())
+    ref_d, r = flow(-9, 2)
+    check("a resolution dated the day after today (City time) is still refused", r.status_code == 400
+          and "resolutionDate" in r.get_json()["errors"], r.get_json())
+finally:
+    clock.now_local = _real_now
+
+# BUG-005: spelling variants of a known supplier are caught; clearly different names are not
+close = lambda a, b: workflow_api._supplier_closeness(workflow_api.normalize_key(a), workflow_api.normalize_key(b)) >= workflow_api.SIMILAR_SUPPLIER_RATIO  # noqa: E731
+check("'Filipino Konstruksyon Trading' ~ 'Philippine Construction Trading'", close("Filipino Konstruksyon Trading", "Philippine Construction Trading"))
+check("'J.B. Santos Enterprizes' ~ 'JB Santos Enterprises'", close("J.B. Santos Enterprizes", "JB Santos Enterprises"))
+check("word order changed is caught", close("Construction Supply Santos", "Santos Construction Supply"))
+check("a different company is not caught", not close("Laguna Office Supplies", "Laguna Medical Supplies")
+      and not close("ABC Builders", "XYZ Builders") and not close("Santa Rosa Pharmacy", "Mendoza Pharmacy"))
+
+
+# ============================================================================================
+print("=== R. Manuscript features (2026-12-01): APP, Notice to Proceed / PO, suppliers, backups, GPPB PMR, encryption ===")
+import tempfile as _tf  # noqa: E402
+import field_crypto  # noqa: E402
+
+# --- R1. Annual Procurement Plan
+app_line = lambda **kw: sec.post("/api/app", headers=H, json=dict({"papCode": "APP-26-901", "title": "Road repair Brgy. Test",  # noqa: E731
+    "unit": "Engineering", "abc": "500000", "mode": "Public Bidding", "category": "Infrastructure", "budgetClass": "CO",
+    "fundSource": "General Fund", "schedPosting": "2026-12", "schedAward": "2027-01", "schedContract": "2027-02"}, **kw))
+r = app_line()
+check("Secretariat adds an APP line (Draft)", r.status_code == 201 and r.get_json()["line"]["status"] == "Draft", r.get_json())
+A1 = r.get_json()["line"]["id"]
+check("a member cannot add an APP line (403)", mem.post("/api/app", headers=H, json={}).status_code == 403)
+check("the same PAP code twice is refused", app_line().status_code in (400, 409))
+check("a planned award month before posting is refused", app_line(papCode="APP-26-902", schedPosting="2027-03").status_code == 400)
+check("a Draft line cannot be decided (409)", mem.post(f"/api/app/{A1}/decision", headers=H, json={"decision": "approve"}).status_code == 409)
+check("submit: Draft -> Submitted", sec.post(f"/api/app/{A1}/submit", headers=H, json={}).status_code == 200)
+check("the Secretariat cannot approve (403)", sec.post(f"/api/app/{A1}/decision", headers=H, json={"decision": "approve"}).status_code == 403)
+r = mem.post(f"/api/app/{A1}/decision", headers=H, json={"decision": "reject"})
+check("rejecting needs a reason (400)", r.status_code == 400, r.get_json())
+r = mem.post(f"/api/app/{A1}/decision", headers=H, json={"decision": "reject", "remarks": "Budget class to be confirmed"})
+check("BAC Member rejects with a reason", r.status_code == 200, r.get_json())
+r = sec.put(f"/api/app/{A1}", headers=H, json={"papCode": "APP-26-901", "title": "Road repair Brgy. Test (revised)", "unit": "Engineering",
+            "abc": "480000", "mode": "Public Bidding", "category": "Infrastructure", "budgetClass": "CO", "fundSource": "General Fund"})
+check("a Rejected line can be edited and becomes Draft again", r.status_code == 200 and r.get_json()["line"]["status"] == "Draft", r.get_json())
+sec.post(f"/api/app/{A1}/submit", headers=H, json={})
+check("BAC Member approves", mem.post(f"/api/app/{A1}/decision", headers=H, json={"decision": "approve"}).status_code == 200)
+check("an Approved line cannot be edited (409)", sec.put(f"/api/app/{A1}", headers=H, json={"papCode": "APP-26-901"}).status_code == 409)
+lst = sec.get("/api/app").get_json()
+check("the APP list shows totals and the line", lst["status"] == "success" and any(l["id"] == A1 and l["status"] == "Approved" for l in lst["lines"]), lst.get("counts"))
+r = sec.post("/api/procurements", headers=H, json={"title": "Road repair Brgy. Test (revised)", "abc": "480000", "unit": "Engineering",
+             "mode": "Public Bidding", "category": "Infrastructure", "appId": A1})
+check("a procurement is started from the approved APP line", r.status_code == 201, r.get_json())
+check("the APP line is now linked to the procurement", q("SELECT procurement_id FROM annual_procurement_plan WHERE app_id=?", (A1,))[0][0] is not None)
+r = sec.post("/api/procurements", headers=H, json={"title": "Road repair Brgy. Test (revised)", "abc": "480000", "unit": "Engineering",
+             "mode": "Public Bidding", "category": "Infrastructure", "appId": A1})
+check("the same APP line cannot be used twice", r.status_code in (400, 409), r.get_json())
+check("an approved line that is already used cannot be cancelled", sec.post(f"/api/app/{A1}/cancel", headers=H, json={"reason": "x"}).status_code == 409)
+A2 = app_line(papCode="APP-26-903").get_json()["line"]["id"]
+check("a Draft line can be cancelled with a reason", sec.post(f"/api/app/{A2}/cancel", headers=H, json={"reason": "Duplicate entry"}).status_code == 200)
+with sqlite3.connect(DB_FILE) as c:
+    c.execute("INSERT OR REPLACE INTO system_settings (setting_key, setting_value) VALUES ('require_approved_app', '1')")
+r = sec.post("/api/procurements", headers=H, json={"title": "No APP line", "abc": "1000", "unit": "X", "mode": "Public Bidding", "category": "Goods"})
+check("with 'require approved APP' ON, a procurement without a line is refused", r.status_code == 400 and "appId" in r.get_json().get("errors", {}), r.get_json())
+with sqlite3.connect(DB_FILE) as c:
+    c.execute("UPDATE system_settings SET setting_value = '0' WHERE setting_key = 'require_approved_app'")
+
+# --- R2. Purchase Order (goods) and Notice to Proceed (works): after the contract
+ref_po, _ = flow(-9, -5)
+check("setup: award + contract for the goods procurement", award(ref_po, -3, "NOA-R-PO").status_code == 200
+      and sec.post(f"/api/procurements/{ref_po}/contract", json={"contractNo": "CON-R-PO", "contractDate": d(-2)}, headers=H).status_code == 200)
+impl = lambda ref, **kw: sec.post(f"/api/procurements/{ref}/implementation", headers=H, json=kw)  # noqa: E731
+check("a Purchase Order before the contract date is refused", impl(ref_po, docNo="PO-R-1", docDate=d(-5)).status_code == 400)
+r = impl(ref_po, docNo="PO-R-1", docDate=d(-1))
+check("goods get a Purchase Order", r.status_code == 200 and "Purchase Order" in r.get_json()["message"], r.get_json())
+wf = sec.get(f"/api/procurements/{ref_po}/workflow").get_json()
+check("the workflow shows the PO and its type", wf["implementation"]["type"] == "PO" and wf["implementation"]["docNo"] == "PO-R-1", wf.get("implementation"))
+check("a second PO for the same procurement is refused (409)", impl(ref_po, docNo="PO-R-2", docDate=d(-1)).status_code == 409)
+check("a member cannot record a PO (403)", mem.post(f"/api/procurements/{ref_po}/implementation", headers=H, json={}).status_code == 403)
+r = sec.post(f"/api/procurements/{ref_po}/implementation/complete", headers=H, json={"deliveryDate": d(0), "acceptedDate": d(0)})
+check("delivery and acceptance are recorded", r.status_code == 200, r.get_json())
+check("acceptance cannot be recorded twice (409)", sec.post(f"/api/procurements/{ref_po}/implementation/complete", headers=H, json={"deliveryDate": d(0)}).status_code == 409)
+ref_ntp, _ = flow(-9, -5, category="Infrastructure")
+award(ref_ntp, -3, "NOA-R-NTP")
+r = impl(ref_ntp, docNo="NTP-R-1", docDate=d(-1))
+check("no Notice to Proceed before the contract is recorded (409)", r.status_code == 409 and r.get_json().get("code") == "no_contract", r.get_json())
+sec.post(f"/api/procurements/{ref_ntp}/contract", json={"contractNo": "CON-R-NTP", "contractDate": d(-2)}, headers=H)
+r = impl(ref_ntp, docNo="NTP-R-1", docDate=d(-1))
+check("works get a Notice to Proceed", r.status_code == 200 and "Notice to Proceed" in r.get_json()["message"], r.get_json())
+check("a delivery date before the NTP is refused", sec.post(f"/api/procurements/{ref_ntp}/implementation/complete", headers=H,
+      json={"deliveryDate": d(-4)}).status_code == 400)
+
+# --- R3. Supplier registration, TIN encryption, masking
+sup = lambda **kw: sec.post("/api/suppliers", headers=H, json=dict({"name": "Riverside Aggregates Inc.", "address": "12 Rizal St",  # noqa: E731
+    "city": "Santa Rosa", "province": "Laguna", "tin": "123-456-789-000", "philgepsRegNo": "PG-2026-0001",
+    "representatives": [{"name": "Juan Dela Cruz", "position": "Owner"}]}, **kw))
+os.environ["BAC_FIELD_KEY"] = field_crypto.generate_key()
+check("field encryption is ON once a key is set", field_crypto.enabled())
+r = sup()
+check("Secretariat registers a supplier", r.status_code == 201, r.get_json())
+SID = r.get_json().get("supplier", {}).get("id") or q("SELECT supplier_id FROM suppliers WHERE name='Riverside Aggregates Inc.'")[0][0]
+stored = q("SELECT tin FROM suppliers WHERE supplier_id=?", (SID,))[0][0]
+check("the TIN is stored ENCRYPTED, not as plain text", stored.startswith("enc:v1:") and "123-456-789" not in stored, stored[:20])
+check("the same TIN twice is refused", sup(name="Another Name Corp").status_code in (400, 409))
+check("a similar name is refused until confirmed (409)", sup(name="Riverside Aggregate Inc", tin="").status_code == 409)
+check("a bad TIN format is refused (400)", sup(name="Bad Tin Co", tin="12-3").status_code == 400)
+lst = {x["id"] if "id" in x else x["supplierId"]: x for x in sec.get("/api/suppliers").get_json()["suppliers"]}
+check("the Secretariat sees the full TIN", lst[SID]["tin"] == "123-456-789-000", lst[SID].get("tin"))
+lst_m = {x["id"] if "id" in x else x["supplierId"]: x for x in mem.get("/api/suppliers").get_json()["suppliers"]}
+check("a BAC Member sees the TIN masked", "123-456-789" not in (lst_m[SID]["tin"] or "") and lst_m[SID]["tin"], lst_m[SID].get("tin"))
+check("a member cannot register a supplier (403)", mem.post("/api/suppliers", headers=H, json={}).status_code == 403)
+r = sec.put(f"/api/suppliers/{SID}", headers=H, json={"name": "Riverside Aggregates Inc.", "address": "99 New Address", "city": "Santa Rosa",
+            "province": "Laguna", "tin": "123-456-789-000", "philgepsRegNo": "PG-2026-0001"})
+check("the Secretariat edits the supplier", r.status_code == 200, r.get_json())
+r = bids_for = sec.post(f"/api/procurements/{NEWREF}/bids", headers=H, json={"bids": [{"supplier": "Riverside Aggregates Inc.", "amount": "190000"}]})
+check("typing the registered name in a bid links to the registered supplier (no duplicate)",
+      q("SELECT COUNT(*) FROM suppliers WHERE name='Riverside Aggregates Inc.'")[0][0] == 1, r.get_json())
+check("staff e-mails are encrypted and a blind index is used", field_crypto.blind_index("A@b.ph") == field_crypto.blind_index("a@B.ph")
+      and field_crypto.decrypt(field_crypto.encrypt("a@b.ph")) == "a@b.ph" and field_crypto.encrypt("a@b.ph") != field_crypto.encrypt("a@b.ph"))
+check("a tampered token is not read as the original", field_crypto.safe_decrypt("enc:v1:garbage") != "123-456-789-000")
+check("TIN masking hides all but the last digits", field_crypto.mask_tin("123-456-789-000").endswith("000") and "123" not in field_crypto.mask_tin("123-456-789-000"))
+del os.environ["BAC_FIELD_KEY"]
+
+# --- R4. Backups (the dump itself needs MariaDB: SHOW CREATE TABLE; here it is replaced by a stand-in)
+import backup_service  # noqa: E402
+BK = _tf.mkdtemp(prefix="bacpms-backups-")
+backup_service.BACKUP_DIR = __import__("pathlib").Path(BK)
+backup_service.UPLOAD_DIR = __import__("pathlib").Path(TMP) / "uploads"
+backup_service.dump_database = lambda conn, out: (out.write("-- stand-in dump\nCREATE TABLE t (a INT);\nINSERT INTO t VALUES (1);\n"), {"t": 1})[1]
+check("literal escaping for the dump", backup_service.sql_literal("O'Brien\n") == "'O\\'Brien\\n'" and backup_service.sql_literal(None) == "NULL")
+check("only a Super Admin can make a backup (403)", sec.post("/api/admin/backups", headers=H, json={}).status_code == 403
+      and mem.get("/api/admin/backups").status_code == 403)
+r = adm.post("/api/admin/backups", headers=H, json={})
+check("Super Admin makes a backup", r.status_code == 201 and r.get_json()["backup"]["tables"] == 1, r.get_json())
+BNAME = r.get_json()["backup"]["name"]
+lb = adm.get("/api/admin/backups").get_json()
+check("the backup is listed with the PII status", any(b["name"] == BNAME for b in lb["backups"]) and "pii" in lb, lb.get("pii"))
+r = adm.get(f"/api/admin/backups/{BNAME}")
+check("the backup downloads as a zip", r.status_code == 200 and r.data[:2] == b"PK", r.status_code)
+check("the stored backup passes its check", adm.get(f"/api/admin/backups/{BNAME}/verify").get_json()["ok"] is True)
+check("a path-like name is refused (404)", adm.get("/api/admin/backups/..%2Fconfig.py").status_code == 404
+      and adm.get("/api/admin/backups/notabackup.zip").status_code == 404)
+with open(os.path.join(BK, BNAME), "r+b") as fh:
+    fh.seek(40); fh.write(b"\x00\x00\x00\x00")
+check("a damaged backup is reported by the check", adm.get(f"/api/admin/backups/{BNAME}/verify").get_json()["ok"] is False)
+check("backups are written to the activity log", q("SELECT COUNT(*) FROM activity_log WHERE action LIKE 'Backup%'")[0][0] >= 3)
+
+# --- R5. PMR in the GPPB form
+r = sec.get("/api/reports/pmr-gppb.xlsx")
+check("the GPPB PMR downloads as .xlsx", r.status_code == 200 and r.data[:2] == b"PK" and "PMR_GPPB" in r.headers.get("Content-Disposition", ""), r.status_code)
+try:
+    import openpyxl as _ox
+    wb = _ox.load_workbook(io.BytesIO(r.data))
+    check("two sheets as on the GPPB form", wb.sheetnames == ["Goods and Services", "Infrastructure"], wb.sheetnames)
+    text = " ".join(str(c.value) for ws in wb for row in ws.iter_rows() for c in row if c.value is not None)
+    check("the form's key columns and signature lines are present", all(k in text for k in ("Mode of Procurement", "Contract Cost", "Prepared", "Approved")), text[:120])
+    check("the Purchase Order recorded earlier appears in the report remarks", "Purchase Order PO-R-1" in text, text[-200:])
+except ImportError:
+    SKIPPED.append("GPPB PMR workbook content (openpyxl not installed)")
+check("a public visitor cannot get the GPPB PMR", app_module.app.test_client().get("/api/reports/pmr-gppb.xlsx").status_code in (401, 403))
 
 print(f"\nTOTAL: {sum(RESULTS)}/{len(RESULTS)} passed  (SIMULATED - SQLite stand-in for MariaDB, no Neo4j)")
 if SKIPPED:

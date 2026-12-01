@@ -42,6 +42,9 @@ def main():
     verify_database()   # exits unless connected to the expected database
 
     options = {"host": HOST, "port": PORT, "threads": THREADS}
+    # Refuse an oversized upload from its Content-Length header at once (HTTP 413) instead of receiving the
+    # whole file first (BUG-003). Same limit as app.py's MAX_CONTENT_LENGTH.
+    options["max_request_body_size"] = (int(getattr(config, "MAX_UPLOAD_MB", 20)) + 1) * 1024 * 1024
     if BEHIND_PROXY:
         options.update(
             trusted_proxy="127.0.0.1",

@@ -461,6 +461,15 @@ def validate_create(payload):
         errors["category"] = "Select Goods, Infrastructure or Consulting Services."
     cleaned["category"] = category if category in PROCUREMENT_CLASSES else None
 
+    app_id = payload.get("appId")
+    if app_id in (None, ""):
+        cleaned["app_id"] = None
+    elif isinstance(app_id, int) and not isinstance(app_id, bool) and app_id > 0:
+        cleaned["app_id"] = app_id
+    else:
+        cleaned["app_id"] = None
+        errors["appId"] = "Select an APP line from the list."
+
     _check_timeline(cleaned["timeline"], errors)
 
     warnings = []
@@ -520,6 +529,19 @@ def _create_in_transaction(cur, cleaned):
         raise ValidationError({"mode": "Select a mode of procurement from the list."})
     mode_id = row["mode_id"]
 
+    # 4b. Annual Procurement Plan: start from an APPROVED line (the form must match it), or - when the Super
+    # Admin requires it - refuse a procurement that is not in the approved APP.
+    app_line = None
+    if cleaned.get("app_id"):
+        from app_plan_api import claim_for_procurement          # imported here: app_plan_api imports this module
+        app_line = claim_for_procurement(cur, cleaned["app_id"], cleaned)
+    else:
+        cur.execute("SELECT setting_value FROM system_settings WHERE setting_key = 'require_approved_app'")
+        req = cur.fetchone()
+        if req and str(req["setting_value"]).strip() == "1":
+            raise ValidationError({"appId": "Select an approved Annual Procurement Plan line. "
+                                            "A procurement must be in the approved APP."})
+
     # 5. Next number = highest of (counter, existing SR-<year>- references) + 1
     prefix = f"{REFERENCE_PREFIX}-{fiscal_year}-"
     cur.execute("SELECT reference_no FROM procurements WHERE reference_no LIKE %s", (prefix + "%",))
@@ -554,11 +576,16 @@ def _create_in_transaction(cur, cleaned):
                  mode_id, cleaned["abc"], cleaned["timeline"], int(fiscal_year), PRE_PROCUREMENT,
                  g.user["user_id"], g.user["user_id"]))
     procurement_id = cur.lastrowid
+    if app_line is not None:
+        cur.execute("UPDATE annual_procurement_plan SET procurement_id = %s, updated_by = %s WHERE app_id = %s",
+                    (procurement_id, g.user["user_id"], app_line["app_id"]))
 
     # 8. Audit row (INSERT only; same transaction, so it exists only if the create is saved)
     log_activity(cur, "Procurement created",
                  f"{reference_no} - {cleaned['title']} (ABC {cleaned['abc']:,.2f}) "
-                 f"saved as {PRE_PROCUREMENT}.", entity_id=procurement_id)
+                 f"saved as {PRE_PROCUREMENT}."
+                 + (f" From APP line {app_line['pap_code']}." if app_line is not None else ""),
+                 entity_id=procurement_id)
 
     return {"reference_no": reference_no, "duplicates": duplicates, "mode": cleaned["mode"]}
 
@@ -659,6 +686,17 @@ def _show(field, value):
     return f"'{value}'"
 
 
+def _app_link(cur, procurement_id):
+    """The APP line a procurement was started from, or None (also None before migrate_round5.py was run)."""
+    try:
+        cur.execute("SELECT pap_code, abc FROM annual_procurement_plan WHERE procurement_id = %s", (procurement_id,))
+        return cur.fetchone()
+    except Exception as exc:
+        if getattr(exc, "errno", None) == 1146:
+            return None
+        raise
+
+
 def _update_in_transaction(cur, reference, cleaned, expected):
     """All database work for one edit. Runs inside run_write (one transaction).
     The procurement row is locked FIRST; every check runs on the locked row."""
@@ -691,6 +729,18 @@ def _update_in_transaction(cur, reference, cleaned, expected):
     changed = [f for f in EDIT_LABELS if old[f] != new[f]]
     if not changed:                                       # nothing to save: no UPDATE, no audit row
         return {"changed": [], "row": row, "duplicates": []}
+
+    # A record started from an approved APP line keeps the planned project: only the target implementation can
+    # change, and the ABC may go DOWN (never above the approved amount).
+    link = _app_link(cur, row["procurement_id"])
+    if link is not None:
+        locked_fields = [EDIT_LABELS[f] for f in changed if f not in ("timeline", "abc")]
+        if locked_fields:
+            raise ApiError(f"This record comes from APP line {link['pap_code']}; {', '.join(locked_fields)} cannot "
+                           "be changed here. Nothing was saved.", 409, code="app_locked")
+        if "abc" in changed and new["abc"] > Decimal(str(link["abc"])):
+            raise ValidationError({"abc": f"The ABC cannot be above the approved APP amount "
+                                          f"({Decimal(str(link['abc'])):,.2f})."})
 
     # Only the editable columns + updated_by. reference_no, status, data_source, fiscal_year,
     # entity, category_id, control_no and created_by are never written here.

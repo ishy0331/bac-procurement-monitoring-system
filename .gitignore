@@ -9,3 +9,6 @@ uploads/
 # local backups made before each change (not part of the code)
 backup-*/
 proctest19.before-*.html
+
+# database backups (contain all data): never commit
+backups/

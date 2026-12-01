@@ -26,7 +26,9 @@ Rules (the same ones seed.py validates for the sample data):
 """
 
 import difflib
+import re
 from datetime import date
+from clock import today_local
 from decimal import Decimal
 
 from flask import Blueprint, current_app, g, jsonify, request
@@ -145,7 +147,49 @@ def _ensure_supplier(cur, name, data_source):
     return cur.lastrowid, name, True
 
 
-SIMILAR_SUPPLIER_RATIO = 0.88
+SIMILAR_SUPPLIER_RATIO = 0.88     # plain spelling: one or two wrong, missing or extra letters
+SOUND_SIMILAR_RATIO = 0.85        # same after spelling variants are folded together (see _sound_key)
+WORD_MIN_RATIO = 0.84             # every word of the shorter name has a close match in the other name
+
+
+def _sound_key(key):
+    """Fold common spelling variants (Philippine/Filipino, Construction/Konstruksyon, Enterprises/Enterprizes ...)
+    so that names which only differ in how they are spelled compare as equal."""
+    s = re.sub(r"[^a-z0-9 ]", " ", key.lower())
+    s = s.replace("ph", "f").replace("ck", "k").replace("qu", "kw").replace("x", "ks")
+    s = re.sub(r"c(?=[aou])", "k", s)
+    s = re.sub(r"c", "s", s)
+    s = s.replace("z", "s").replace("y", "i").replace("j", "h").replace("v", "b")
+    s = re.sub(r"(.)\1+", r"\1", s)                  # double letters
+    s = re.sub(r"(?<=\w)[aeiou]+", "", s)            # vowels after the first letter of each word
+    return re.sub(r"\s+", " ", s).strip()
+
+
+def _words_close(a, b):
+    """True when each word of the shorter name closely matches some word of the other name (word order and an
+    extra word such as 'Trading' do not matter)."""
+    wa, wb = a.split(), b.split()
+    if len(wa) > len(wb):
+        wa, wb = wb, wa
+    if not wa:
+        return False
+    for w in wa:
+        if not any(difflib.SequenceMatcher(None, w, x).ratio() >= WORD_MIN_RATIO for x in wb):
+            return False
+    return True
+
+
+def _supplier_closeness(key, known_key):
+    """Closeness (0-1) of two normalised supplier names; 1.0 means 'treat as a likely typo/variant'."""
+    plain = difflib.SequenceMatcher(None, key, known_key).ratio()
+    if plain >= SIMILAR_SUPPLIER_RATIO:
+        return plain
+    sk, sn = _sound_key(key), _sound_key(known_key)
+    if sk and sn and difflib.SequenceMatcher(None, sk, sn).ratio() >= SOUND_SIMILAR_RATIO:
+        return SIMILAR_SUPPLIER_RATIO
+    if len(key.split()) > 1 and len(known_key.split()) > 1 and _words_close(key, known_key):
+        return SIMILAR_SUPPLIER_RATIO
+    return plain
 
 
 def _similar_suppliers(cur, names, data_source):
@@ -158,7 +202,7 @@ def _similar_suppliers(cur, names, data_source):
         key = normalize_key(name)
         if not key or key in keys:                      # exact (normalised) match: handled as the same supplier
             continue
-        best = max(((difflib.SequenceMatcher(None, key, k).ratio(), n) for n, k in known), default=(0, None))
+        best = max(((_supplier_closeness(key, k), n) for n, k in known), default=(0, None))
         if best[0] >= SIMILAR_SUPPLIER_RATIO:
             found.append((name, best[1]))
     return found
@@ -215,7 +259,7 @@ def _payload():
 # ---------------------------------------------------------------------------
 def fetch_workflow(cur, reference):
     cur.execute("SELECT p.procurement_id, p.reference_no, p.title, p.status, p.abc, p.data_source, "
-                "m.name AS mode_name FROM procurements p JOIN procurement_modes m ON m.mode_id = p.mode_id "
+                "p.procurement_class, m.name AS mode_name FROM procurements p JOIN procurement_modes m ON m.mode_id = p.mode_id "
                 "WHERE p.reference_no = %s AND p.data_source IN ('sample', 'encoded') AND p.archived_at IS NULL",
                 (reference,))
     p = cur.fetchone()
@@ -233,15 +277,19 @@ def fetch_workflow(cur, reference):
     award = cur.fetchone()
     cur.execute("SELECT COUNT(*) AS n FROM bid_notices WHERE procurement_id = %s", (pid,))
     notice_count = int(cur.fetchone()["n"])
+    impl = _implementation(cur, pid)
     return {
         "procurement": {"id": p["reference_no"], "title": p["title"], "status": p["status"],
                         "abc": _num(p["abc"]), "mode": p["mode_name"], "dataSource": p["data_source"],
-                        "defaultNoticeType": "ITB" if p["mode_name"] == "Public Bidding" else "RFQ"},
+                        "defaultNoticeType": "ITB" if p["mode_name"] == "Public Bidding" else "RFQ",
+                        "category": p["procurement_class"],
+                        "implementationType": IMPL_DOC_TYPE.get(p["procurement_class"])},
+        "implementation": impl,
         "notice": ({"noticeType": notice["notice_type"], "philgepsRef": notice["philgeps_ref"],
                     "publishedDate": _day(notice["published_date"]),
                     "deadline": _day(notice["submission_deadline"]), "bidsReceived": notice["bids_received"],
                     "biddingClosed": bool(notice["submission_deadline"])
-                                     and _day(notice["submission_deadline"]) < date.today().isoformat(),
+                                     and _day(notice["submission_deadline"]) < today_local().isoformat(),
                     "count": notice_count} if notice else None),
         "bids": [{"bidId": b["bid_id"], "supplier": b["supplier_name"], "amount": _num(b["bid_amount"]),
                   "rank": b["rank_no"]} for b in bids],
@@ -299,7 +347,7 @@ def post_notice(reference):
             errors["noticeType"] = "Select ITB or RFQ."
         ref = clean_text(payload, "philgepsRef", errors, label="PhilGEPS reference no.", max_len=REF_MAX,
                          required=False)
-        published = clean_date(payload, "publishedDate", errors, label="Posting date", required=False) or date.today()
+        published = clean_date(payload, "publishedDate", errors, label="Posting date", required=False) or today_local()
         deadline = clean_date(payload, "deadline", errors, label="Submission deadline")
         if deadline and deadline < published:
             errors["deadline"] = "The submission deadline cannot be before the posting date."
@@ -358,7 +406,7 @@ def record_bids(reference):
         if notice is None:
             raise ApiError("No posted notice was found for this procurement. Nothing was saved.", 409)
         warnings = []
-        if notice["submission_deadline"] and _day(notice["submission_deadline"]) > date.today().isoformat():
+        if notice["submission_deadline"] and _day(notice["submission_deadline"]) > today_local().isoformat():
             warnings.append("Bids were recorded before the submission deadline "
                             f"({_day(notice['submission_deadline'])}). Check that this is intended.")
         # A bidder name that is NOT an exact match of a known supplier but is very close to one (a missing or
@@ -409,8 +457,8 @@ def log_resolution(reference):
         recommendation = payload.get("recommendation")
         if recommendation not in RECOMMENDATIONS:
             errors["recommendation"] = "Select LCRB, SCRB or Failure of Bidding."
-        res_date = clean_date(payload, "resolutionDate", errors, label="Resolution date", required=False) or date.today()
-        if res_date > date.today():
+        res_date = clean_date(payload, "resolutionDate", errors, label="Resolution date", required=False) or today_local()
+        if res_date > today_local():
             errors["resolutionDate"] = "The resolution date cannot be in the future."
         post_qual = payload.get("postQualificationDone") is True
         notice = _latest_notice(cur, locked["procurement_id"])
@@ -468,6 +516,116 @@ def _insert_contract(cur, contract_no, contract_date):
     return cur.lastrowid
 
 
+# ---------------------------------------------------------------------------
+# After the contract: Notice to Proceed (works, consulting) or Purchase Order (goods), then delivery / completion
+# and inspection & acceptance. The Notice to Proceed starts the contract's implementation period; for goods the
+# Purchase Order is the order to the supplier. (Statutory periods are not enforced; section numbers of the
+# IRR were not verified.) These are RECORDING steps: the procurement stays "Awarded" (no new status), and the
+# dates feed the PMR.
+# ---------------------------------------------------------------------------
+IMPL_DOC_TYPE = {"Goods": "PO", "Infrastructure": "NTP", "Consulting Services": "NTP"}
+IMPL_LABEL = {"PO": "Purchase Order", "NTP": "Notice to Proceed"}
+
+
+def _implementation(cur, procurement_id):
+    try:
+        cur.execute("SELECT doc_type, doc_no, doc_date, delivery_date, accepted_date FROM implementation_docs "
+                    "WHERE procurement_id = %s", (procurement_id,))
+        row = cur.fetchone()
+    except Exception as exc:
+        if getattr(exc, "errno", None) == 1146:         # migrate_round5.py not run yet
+            return None
+        raise
+    if row is None:
+        return None
+    return {"type": row["doc_type"], "label": IMPL_LABEL.get(row["doc_type"], row["doc_type"]),
+            "docNo": row["doc_no"], "docDate": _day(row["doc_date"]), "deliveryDate": _day(row["delivery_date"]),
+            "acceptedDate": _day(row["accepted_date"])}
+
+
+@workflow_bp.route("/api/procurements/<reference>/implementation", methods=["POST"])
+@require_role("secretariat")
+def issue_implementation_doc(reference):
+    """Record the Notice to Proceed (works, consulting) or the Purchase Order (goods)."""
+    def tx(cur):
+        payload = _payload()
+        locked = lock_procurement(cur, reference)
+        _require_status(locked, (AWARDED,), "recording the Notice to Proceed / Purchase Order")
+        cur.execute("SELECT procurement_class FROM procurements WHERE procurement_id = %s", (locked["procurement_id"],))
+        doc_type = IMPL_DOC_TYPE.get(cur.fetchone()["procurement_class"])
+        if doc_type is None:
+            raise ApiError("This procurement has no category, so the document type is unknown. Nothing was saved.", 409)
+        label = IMPL_LABEL[doc_type]
+        errors = {}
+        doc_no = clean_text(payload, "docNo", errors, label=f"{label} no.", max_len=REF_MAX)
+        doc_date = clean_date(payload, "docDate", errors, label=f"{label} date")
+        cur.execute("SELECT a.award_id, c.contract_no, c.contract_date FROM award_notices a "
+                    "LEFT JOIN contracts c ON c.contract_id = a.contract_id WHERE a.procurement_id = %s "
+                    "ORDER BY a.award_id DESC LIMIT 1", (locked["procurement_id"],))
+        award = cur.fetchone()
+        if award is None or award["contract_no"] is None:
+            raise ApiError(f"Record the contract first: the {label} follows the contract. Nothing was saved.", 409,
+                           code="no_contract")
+        if _implementation(cur, locked["procurement_id"]) is not None:
+            raise ApiError(f"This procurement already has a {label}. Nothing was saved.", 409, code="exists")
+        if doc_date and award["contract_date"] and doc_date.isoformat() < _day(award["contract_date"]):
+            errors["docDate"] = f"The {label} date cannot be before the contract date ({_day(award['contract_date'])})."
+        if doc_date and doc_date > today_local():
+            errors["docDate"] = f"The {label} date cannot be in the future."
+        if errors:
+            raise ValidationError(errors)
+        _duplicate_check(cur, "implementation_docs", "doc_no", doc_no, f"{label} no.")
+        cur.execute("INSERT INTO implementation_docs (procurement_id, doc_type, doc_no, doc_date, issued_by) "
+                    "VALUES (%s, %s, %s, %s, %s)", (locked["procurement_id"], doc_type, doc_no, doc_date,
+                                                    g.user["user_id"]))
+        cur.execute("UPDATE procurements SET updated_by = %s, updated_at = NOW() WHERE procurement_id = %s",
+                    (g.user["user_id"], locked["procurement_id"]))
+        log_activity(cur, f"{label} recorded", f"{locked['reference_no']} - {label} {doc_no} dated {doc_date.isoformat()}.",
+                     entity_id=locked["procurement_id"], tone="ok")
+        return {"message": f"{label} {doc_no} recorded for {locked['reference_no']}."}
+    return _respond(reference, tx, "Notice to Proceed / Purchase Order")
+
+
+@workflow_bp.route("/api/procurements/<reference>/implementation/complete", methods=["POST"])
+@require_role("secretariat")
+def record_delivery(reference):
+    """Record delivery / completion and (optionally) inspection & acceptance."""
+    def tx(cur):
+        payload = _payload()
+        locked = lock_procurement(cur, reference)
+        _require_status(locked, (AWARDED,), "recording delivery or completion")
+        cur.execute("SELECT impl_id, doc_type, doc_date, accepted_date FROM implementation_docs "
+                    "WHERE procurement_id = %s FOR UPDATE", (locked["procurement_id"],))
+        doc = cur.fetchone()
+        if doc is None:
+            raise ApiError("Record the Notice to Proceed / Purchase Order first. Nothing was saved.", 409, code="no_doc")
+        if doc["accepted_date"] is not None:
+            raise ApiError("Inspection and acceptance is already recorded. Nothing was saved.", 409, code="closed")
+        errors = {}
+        delivery = clean_date(payload, "deliveryDate", errors, label="Delivery / completion date")
+        accepted = clean_date(payload, "acceptedDate", errors, label="Inspection and acceptance date", required=False)
+        if delivery and delivery.isoformat() < _day(doc["doc_date"]):
+            errors["deliveryDate"] = f"Delivery / completion cannot be before the {IMPL_LABEL[doc['doc_type']]} ({_day(doc['doc_date'])})."
+        if delivery and delivery > today_local():
+            errors["deliveryDate"] = "The delivery / completion date cannot be in the future."
+        if accepted and delivery and accepted < delivery:
+            errors["acceptedDate"] = "Acceptance cannot be before delivery / completion."
+        if accepted and accepted > today_local():
+            errors["acceptedDate"] = "The acceptance date cannot be in the future."
+        if errors:
+            raise ValidationError(errors)
+        cur.execute("UPDATE implementation_docs SET delivery_date = %s, accepted_date = %s WHERE impl_id = %s",
+                    (delivery, accepted, doc["impl_id"]))
+        cur.execute("UPDATE procurements SET updated_by = %s, updated_at = NOW() WHERE procurement_id = %s",
+                    (g.user["user_id"], locked["procurement_id"]))
+        log_activity(cur, "Delivery / acceptance recorded",
+                     f"{locked['reference_no']} - delivered/completed {delivery.isoformat()}"
+                     + (f"; accepted {accepted.isoformat()}" if accepted else "; acceptance pending") + ".",
+                     entity_id=locked["procurement_id"], tone="ok")
+        return {"message": "Delivery / completion recorded" + (" and accepted." if accepted else ".")}
+    return _respond(reference, tx, "delivery / acceptance")
+
+
 @workflow_bp.route("/api/procurements/<reference>/award", methods=["POST"])
 @require_role("secretariat")
 def issue_award(reference):
@@ -489,11 +647,11 @@ def issue_award(reference):
         # So a Notice of Award can never be genuinely issued while the bidding period is still open, nor dated
         # on or before the deadline day.
         deadline = _bidding_deadline(cur, locked["procurement_id"])
-        if deadline and date.today().isoformat() <= deadline:
+        if deadline and today_local().isoformat() <= deadline:
             raise ApiError(_premature_message(deadline) + " Nothing was saved.", 409, code="bidding_open")
         if award_date and res_day and award_date.isoformat() < res_day:
             errors["awardDate"] = f"The award date cannot be before the BAC resolution ({res_day})."
-        if award_date and award_date > date.today():
+        if award_date and award_date > today_local():
             errors["awardDate"] = "The award date cannot be in the future."
         if award_date and deadline and award_date.isoformat() <= deadline and "awardDate" not in errors:
             errors["awardDate"] = ("Premature award: " + _premature_message(deadline))

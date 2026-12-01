@@ -9,6 +9,7 @@ Built with xlsx_writer.py (standard library only, no extra package to install).
 """
 
 from datetime import date
+from clock import today_local
 
 from flask import Blueprint, Response, current_app, jsonify
 
@@ -57,8 +58,8 @@ def staff_pmr_xlsx():
              r["deadline"] or "", r["bids"] if r["bids"] is not None else "", r["bidder"] or "",
              r["bidAmount"] if r["bidAmount"] is not None else "", r["resolution"] or "", r["noa"] or "",
              r["awardDate"] or "", r.get("contractNo") or "", r["status"]] for r in records]
-    title = f"Procurement Monitoring Report - generated {date.today().isoformat()} ({len(rows)} projects, internal)"
-    return _xlsx(f"PMR_SantaRosa_{date.today().isoformat()}.xlsx", title, STAFF_HEADER, rows, (5, 10),
+    title = f"Procurement Monitoring Report - generated {today_local().isoformat()} ({len(rows)} projects, internal)"
+    return _xlsx(f"PMR_SantaRosa_{today_local().isoformat()}.xlsx", title, STAFF_HEADER, rows, (5, 10),
                  [16, 48, 26, 30, 16, 16, 18, 16, 10, 32, 18, 22, 22, 13, 18, 22])
 
 
@@ -73,6 +74,6 @@ def public_pmr_xlsx():
              r.get("philgeps") or "", r.get("deadline") or "", r["status"], r.get("awardee") or "",
              r["contractAmount"] if r.get("contractAmount") is not None else "", r.get("noa") or "",
              r.get("awardDate") or ""] for r in records]
-    title = f"Procurement Monitoring Report (public extract) - generated {date.today().isoformat()}"
-    return _xlsx(f"PMR_SantaRosa_Public_{date.today().isoformat()}.xlsx", title, PUBLIC_HEADER, rows, (5, 11),
+    title = f"Procurement Monitoring Report (public extract) - generated {today_local().isoformat()}"
+    return _xlsx(f"PMR_SantaRosa_Public_{today_local().isoformat()}.xlsx", title, PUBLIC_HEADER, rows, (5, 11),
                  [16, 48, 26, 30, 16, 16, 10, 18, 16, 22, 32, 18, 22, 13])
