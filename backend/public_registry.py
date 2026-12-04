@@ -74,6 +74,7 @@ SELECT
     a.award_date,
     a.awarded_amount,
     s.name             AS awardee_name,
+    s.supplier_id      AS awardee_id,      -- internal only: never in the public field allowlist
     (SELECT COUNT(*)
        FROM award_notices a3
       WHERE a3.procurement_id = p.procurement_id) AS award_count
@@ -154,6 +155,25 @@ def row_to_public(row):
         "awardDate": _iso_date(row["award_date"]),
     }
     return {field: full[field] for field in fields}
+
+
+def published_award_counts(conn):
+    """{supplier_id: number of PUBLISHED awards} - what the Public Portal lists for each supplier.
+
+    Uses the very same query and publication rules as fetch_public_registry(), so the staff Suppliers tab and the
+    Public Portal's supplier lookup cannot disagree about who is listed publicly. supplier_id stays internal."""
+    cur = conn.cursor(dictionary=True)
+    try:
+        cur.execute(PUBLIC_REGISTRY_SQL)
+        rows = cur.fetchall()
+    finally:
+        cur.close()
+    counts = {}
+    for row in rows:
+        item = row_to_public(row)
+        if item is not None and item.get("awardee") and row["awardee_id"] is not None:
+            counts[row["awardee_id"]] = counts.get(row["awardee_id"], 0) + 1
+    return counts
 
 
 def fetch_public_registry(conn):

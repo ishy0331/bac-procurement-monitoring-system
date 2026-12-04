@@ -427,7 +427,7 @@
                   <li>Secretariat logs bids received.</li>
                   <li>BAC Members log the BAC Resolution.</li>
                   <li>Secretariat issues the NOA after HoPE approval.</li>
-                  <li>Secretariat records the contract and uploads the documents.</li>
+                  <li>Secretariat records the contract (for goods, the Purchase Order can serve as the contract), then the Notice to Proceed or Purchase Order, delivery and acceptance, and uploads the documents.</li>
                 </ol>
               </div>
             </div>
@@ -5862,7 +5862,7 @@
           if (item.status === 'Posted (ITB/RFQ)') return { fn: 'logBids', label: 'Log Bids', icon: 'fa-inbox' };
           if (item.status === 'Recommended for Award') return { fn: 'stageAward', label: 'Issue NOA', icon: 'fa-file-signature' };
           if (item.status === 'Under Evaluation') return { wait: 'Awaiting BAC' };
-          if (item.status === 'Awarded' && !item.contractNo) return { fn: 'recordContract', label: 'Record Contract', icon: 'fa-file-contract' };
+          if (item.status === 'Awarded' && !item.contractNo) return { fn: 'recordContract', label: item.category === 'Goods' ? 'Record Contract / PO' : 'Record Contract', icon: 'fa-file-contract' };
           if (item.status === 'Awarded' && item.contractNo && !item.implementation) return { fn: 'recordImplementation', label: item.category === 'Goods' ? 'Record PO' : 'Record NTP', icon: 'fa-file-circle-check' };
           if (item.status === 'Awarded' && item.implementation && !item.implementation.acceptedDate) return { fn: 'recordDelivery', label: 'Record Delivery', icon: 'fa-truck-ramp-box' };
         }
@@ -6031,6 +6031,10 @@
             <div class="min-w-0 flex-1 pb-3"><div class="text-xs font-bold ${done ? 'text-gray-800' : 'text-gray-400'}">${title}</div>${inner}</div></div>`;
         const n = wf.notice, rs = wf.resolution, aw = wf.award, bids = wf.bids || [];
         const abc = wf.procurement.abc;
+        const im = wf.implementation, implType = wf.procurement.implementationType;
+        const implLabel = implType === 'PO' ? 'Purchase Order' : 'Notice to Proceed';
+        const poContract = !!(im && im.servesAsContract);
+        const canPg = this.roleKey === 'secretariat' && wf.procurement.status === 'Awarded';
         const bidTable = bids.length ? `<div class="mt-1.5 border border-gray-200 rounded-lg overflow-hidden"><table class="w-full text-[11px]">
             <thead class="bg-gray-50 text-gray-500 text-[10px] uppercase tracking-wider"><tr><th class="px-2 py-1 text-left">Rank</th><th class="px-2 py-1 text-left">Bidder</th><th class="px-2 py-1 text-right">Bid amount</th></tr></thead>
             <tbody class="divide-y divide-gray-100">${bids.map(b => `<tr class="${rs && rs.recommendedBidId === b.bidId ? 'bg-emerald-50/60' : ''}"><td class="px-2 py-1 font-mono">${b.rank}</td><td class="px-2 py-1">${esc(b.supplier)}${rs && rs.recommendedBidId === b.bidId ? ' <span class="text-[10px] font-bold text-emerald-700">recommended</span>' : ''}</td><td class="px-2 py-1 text-right font-mono">${esc(peso(b.amount))}</td></tr>`).join('')}</tbody></table></div>` : '';
@@ -6044,9 +6048,16 @@
           ${step(!!rs, rs ? 'BAC resolution' : 'No BAC resolution yet',
             rs ? `<div class="text-[11px] mt-0.5 space-y-0.5">${kv('Resolution no.', esc(rs.resolutionNo))}${kv('Basis', esc(rs.basis))}${kv('Date', esc(rs.date))}${kv('Post-qualification', rs.postQualificationDone ? 'Done' : 'Not recorded')}</div>` : '')}
           ${step(!!aw, aw ? 'Notice of Award' : 'No Notice of Award yet',
-            aw ? `<div class="text-[11px] mt-0.5 space-y-0.5">${kv('NOA no.', esc(aw.noaNo))}${kv('Awardee', esc(aw.supplier))}${kv('Award date', esc(aw.awardDate))}${kv('Awarded amount', '<span class="font-mono">' + esc(peso(aw.amount)) + '</span>')}${saving != null ? kv('Below the ABC by', '<span class="font-mono">' + esc(peso(saving)) + '</span>') : ''}</div>` : '')}
-          ${step(!!(aw && aw.contractNo), aw && aw.contractNo ? 'Contract recorded' : 'No contract recorded',
-            aw && aw.contractNo ? `<div class="text-[11px] mt-0.5 space-y-0.5">${kv('Contract no.', esc(aw.contractNo))}${kv('Contract date', esc(aw.contractDate))}</div>` : '')}
+            aw ? `<div class="text-[11px] mt-0.5 space-y-0.5">${kv('NOA no.', esc(aw.noaNo))}${kv('Awardee', esc(aw.supplier))}${kv('Award date', esc(aw.awardDate))}${kv('Awarded amount', '<span class="font-mono">' + esc(peso(aw.amount)) + '</span>')}${saving != null ? kv('Below the ABC by', '<span class="font-mono">' + esc(peso(saving)) + '</span>') : ''}${kv('Posted on PhilGEPS', aw.philgepsPostedDate ? esc(aw.philgepsPostedDate) : '<span class="text-amber-700">Not recorded</span>' + (canPg ? ` <button type="button" onclick="window.workspaceManager.recordPhilgepsAward('${esc(id)}')" class="ml-1 underline text-[#A60E0D] font-bold cursor-pointer">Record</button>` : ''))}</div>` : '')}
+          ${step(!!(aw && aw.contractNo), aw && aw.contractNo ? (poContract ? 'Contract: the Purchase Order serves as the contract' : 'Contract recorded') : 'No contract recorded',
+            aw && aw.contractNo ? `<div class="text-[11px] mt-0.5 space-y-0.5">${kv(poContract ? 'Purchase Order no.' : 'Contract no.', esc(aw.contractNo))}${kv(poContract ? 'Purchase Order date' : 'Contract date', esc(aw.contractDate))}</div>` : '')}
+          ${implType && !poContract ? step(!!im, im ? implLabel + ' issued' : 'No ' + implLabel + ' yet',
+            im ? `<div class="text-[11px] mt-0.5 space-y-0.5">${kv(implLabel + ' no.', esc(im.docNo))}${kv('Date', esc(im.docDate))}</div>`
+               : `<div class="text-[11px] mt-0.5 text-gray-400">${implType === 'NTP' ? 'Issued after the contract; starts the implementation period.' : 'Issued after the contract, unless the Purchase Order serves as the contract.'}</div>`) : ''}
+          ${implType ? step(!!(im && im.deliveryDate), implType === 'PO' ? (im && im.deliveryDate ? 'Delivered' : 'Not yet delivered') : (im && im.deliveryDate ? 'Completed' : 'Not yet completed'),
+            im && im.deliveryDate ? `<div class="text-[11px] mt-0.5 space-y-0.5">${kv('Date', esc(im.deliveryDate))}</div>` : '') : ''}
+          ${implType ? step(!!(im && im.acceptedDate), im && im.acceptedDate ? 'Inspected and accepted' : 'Inspection and acceptance not yet recorded',
+            im && im.acceptedDate ? `<div class="text-[11px] mt-0.5 space-y-0.5">${kv('Date', esc(im.acceptedDate))}</div>` : '') : ''}
         </div>`;
       }
 
@@ -6624,6 +6635,7 @@
             ${this.wfInput('m-noa', 'Notice of Award No.', 'data-field="noaNo" maxlength="50" placeholder="e.g. NOA-SR-2026-013"', 'font-mono')}
             ${this.wfInput('m-adate', 'Award date (HoPE approval)', `type="date" data-field="awardDate" value="${todayISO()}" oninput="window.workspaceManager.checkAwardDate()" onchange="window.workspaceManager.checkAwardDate()"`)}
             ${prematureHtml}
+            ${this.wfInput('m-pgdate', 'Date posted on PhilGEPS (optional; can be added later)', 'type="date" data-field="philgepsPostedDate"')}
             <div class="border-t border-gray-100 pt-3">
               <div class="text-[11px] font-bold text-gray-700 mb-2">Contract (optional now; can be added later)</div>
               <div class="grid grid-cols-2 gap-3">
@@ -6635,12 +6647,14 @@
             const payload = {
               noaNo: document.getElementById('m-noa').value.trim(),
               awardDate: document.getElementById('m-adate').value,
+              philgepsPostedDate: document.getElementById('m-pgdate').value || null,
               contractNo: document.getElementById('m-cno').value.trim(),
               contractDate: document.getElementById('m-cdate').value
             };
             if (!payload.noaNo || !payload.awardDate) return this.modalError('Enter the NOA number and award date.');
             if (this.isPrematureAward(payload.awardDate)) { this.checkAwardDate(); return this.modalError('Premature award: the Notice of Award cannot be dated on or before the submission deadline (' + fmtD(this._awardDeadline) + ').'); }
             if (!!payload.contractNo !== !!payload.contractDate) return this.modalError('Enter both the contract number and the contract date, or leave both empty.');
+            if (payload.philgepsPostedDate && payload.philgepsPostedDate < payload.awardDate) return this.modalError('The PhilGEPS posting date cannot be before the award date.');
             this.submitWorkflowStep(id, 'award', payload, 'Issuing...', 'Issue NOA');
             return false;
           }
@@ -6665,18 +6679,74 @@
 
       recordContract(id) {
         const it = this.findItem(id); if (!it) return;
+        const goods = it.category === 'Goods';
+        // For goods, the Purchase Order can serve as the contract (BAC feedback): then no separate contract is recorded.
+        const choice = goods ? `
+            <fieldset class="border border-gray-200 rounded-lg p-3 space-y-2 text-[11px] text-gray-700">
+              <legend class="px-1 text-[10px] font-bold uppercase tracking-wider text-gray-500">Contract document</legend>
+              <label class="flex items-start gap-2 cursor-pointer"><input type="radio" name="m-cform" value="PO" checked onchange="window.workspaceManager.toggleContractForm()" class="mt-0.5">
+                <span><strong>The Purchase Order serves as the contract</strong><span class="block text-gray-500">Common for goods. The PO is recorded once and counts as the contract.</span></span></label>
+              <label class="flex items-start gap-2 cursor-pointer"><input type="radio" name="m-cform" value="contract" onchange="window.workspaceManager.toggleContractForm()" class="mt-0.5">
+                <span><strong>A separate contract was signed</strong><span class="block text-gray-500">Record the contract now; the Purchase Order is recorded after it.</span></span></label>
+            </fieldset>` : '';
         this.openModal({
-          title: 'Record Contract',
+          title: goods ? 'Record Contract / Purchase Order' : 'Record Contract',
           subtitle: it.id + ' • ' + (it.noa || ''),
-          confirmText: 'Save Contract',
+          confirmText: goods ? 'Save Purchase Order' : 'Save Contract',
           body: `
             <div class="bg-gray-50 border border-gray-200 rounded-lg p-3 text-[11px] text-gray-600">Awarded to <strong>${esc(it.bidder || '—')}</strong> on ${esc(fmtD(it.awardDate))}.</div>
-            ${this.wfInput('m-cno', 'Contract No.', 'data-field="contractNo" maxlength="50"', 'font-mono')}
-            ${this.wfInput('m-cdate', 'Contract date', `type="date" data-field="contractDate" value="${todayISO()}"`)}`,
+            ${choice}
+            <div id="m-cform-fields">
+              ${this.wfInput('m-cno', goods ? 'Purchase Order No.' : 'Contract No.', 'data-field="' + (goods ? 'docNo' : 'contractNo') + '" maxlength="50"', 'font-mono')}
+              ${this.wfInput('m-cdate', goods ? 'Purchase Order date' : 'Contract date', `type="date" data-field="${goods ? 'docDate' : 'contractDate'}" value="${todayISO()}"`)}
+            </div>`,
           onConfirm: () => {
-            const payload = { contractNo: document.getElementById('m-cno').value.trim(), contractDate: document.getElementById('m-cdate').value };
-            if (!payload.contractNo || !payload.contractDate) return this.modalError('Enter the contract number and date.');
-            this.submitWorkflowStep(id, 'contract', payload, 'Saving...', 'Save Contract');
+            const no = document.getElementById('m-cno').value.trim(), day = document.getElementById('m-cdate').value;
+            const asPO = goods && this.contractFormChoice() === 'PO';
+            if (asPO) {
+              if (!no || !day) return this.modalError('Enter the Purchase Order number and date.');
+              this.submitWorkflowStep(id, 'implementation', { docNo: no, docDate: day, poServesAsContract: true }, 'Saving...', 'Save Purchase Order');
+              return false;
+            }
+            if (!no || !day) return this.modalError('Enter the contract number and date.');
+            this.submitWorkflowStep(id, 'contract', { contractNo: no, contractDate: day }, 'Saving...', 'Save Contract');
+            return false;
+          }
+        });
+      }
+
+      contractFormChoice() {
+        const el = document.querySelector('input[name="m-cform"]:checked');
+        return el ? el.value : 'contract';
+      }
+
+      toggleContractForm() {
+        const asPO = this.contractFormChoice() === 'PO';
+        const set = (inputId, text, field) => {
+          const input = document.getElementById(inputId); if (!input) return;
+          input.dataset.field = field;
+          const label = input.closest('label') && input.closest('label').querySelector('span');
+          if (label) label.textContent = text;
+        };
+        set('m-cno', asPO ? 'Purchase Order No.' : 'Contract No.', asPO ? 'docNo' : 'contractNo');
+        set('m-cdate', asPO ? 'Purchase Order date' : 'Contract date', asPO ? 'docDate' : 'contractDate');
+        const btn = document.getElementById('modal-confirm');
+        if (btn) btn.textContent = asPO ? 'Save Purchase Order' : 'Save Contract';
+      }
+
+      recordPhilgepsAward(id) {
+        const it = this.findItem(id); if (!it) return;
+        this.openModal({
+          title: 'Record PhilGEPS Posting of the Notice of Award',
+          subtitle: it.id + ' • ' + (it.noa || ''),
+          confirmText: 'Save',
+          body: `
+            <div class="bg-gray-50 border border-gray-200 rounded-lg p-3 text-[11px] text-gray-600">Enter the date the Notice of Award ${esc(it.noa || '')} was posted on PhilGEPS. This system does not post to PhilGEPS; it records that the posting was done so it is not missed or repeated.</div>
+            ${this.wfInput('m-pgdate', 'Date posted on PhilGEPS', `type="date" data-field="philgepsPostedDate" value="${todayISO()}"`)}`,
+          onConfirm: () => {
+            const day = document.getElementById('m-pgdate').value;
+            if (!day) return this.modalError('Enter the date.');
+            this.submitWorkflowStep(id, 'philgeps-award', { philgepsPostedDate: day }, 'Saving...', 'Save');
             return false;
           }
         });
@@ -6932,15 +7002,22 @@
         note.classList.remove('hidden');
         note.className = 'text-[11px] rounded-lg px-3 py-2 border ' + (d.encryption ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-amber-50 border-amber-200 text-amber-800');
         note.innerHTML = d.encryption ? '<i class="fa-solid fa-lock mr-1"></i>TINs are stored encrypted.' : '<i class="fa-solid fa-lock-open mr-1"></i>No field-encryption key is configured, so TINs are stored as plain text. See README, "Encryption of personal data".';
+        const sm = d.summary;
+        if (sm) {
+          const dup = sm.duplicateInSource ? ` <strong>${sm.duplicateInSource}</strong> record(s) are repeated inside the same source and are flagged below.` : '';
+          note.innerHTML += `<div class="mt-1 text-gray-700"><strong>${sm.records}</strong> records for <strong>${sm.distinctBusinesses}</strong> distinct businesses. <strong>${sm.listedOnPublicPortal}</strong> have a published City contract and are therefore listed in the Public Portal's supplier lookup (suppliers without a published award are not shown there).${dup}</div>`;
+        }
         const term = (document.getElementById('sup-search').value || '').toLowerCase().trim();
         const list = (d.suppliers || []).filter(s => !term || [s.name, s.tin, s.philgepsRegNo, s.address, (s.representatives || []).map(r => r.name).join(' ')].join(' ').toLowerCase().includes(term));
         document.getElementById('sup-body').innerHTML = list.length ? list.map(s => `
-          <tr class="hover:bg-gray-50"><td class="px-4 py-3 align-top min-w-[200px]"><div class="font-medium text-gray-900">${esc(s.name)}</div><div class="text-[10px] text-gray-400">${s.dataSource === 'sample' ? 'Sample record' : 'Registered by the City'}</div></td>
+          <tr class="hover:bg-gray-50"><td class="px-4 py-3 align-top min-w-[200px]"><div class="font-medium text-gray-900">${esc(s.name)}</div><div class="text-[10px] text-gray-400">${s.dataSource === 'sample' ? 'Sample record' : 'Registered by the City'}</div>
+              ${s.duplicateInSource ? '<div class="mt-1"><span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-red-50 text-red-700 border border-red-200">Repeated record</span></div>' : ''}
+              ${(s.sameBusinessAs || []).some(t => t.dataSource !== s.dataSource) ? `<div class="mt-1"><span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200">Same name as a ${s.dataSource === 'sample' ? 'City-registered' : 'sample'} record</span></div>` : ''}</td>
             <td class="px-4 py-3 align-top text-[11px]">${esc([s.address, s.city, s.province].filter(Boolean).join(', ')) || '—'}</td>
             <td class="px-4 py-3 align-top font-mono whitespace-nowrap">${esc(s.tin || '—')}</td>
             <td class="px-4 py-3 align-top font-mono whitespace-nowrap">${esc(s.philgepsRegNo || '—')}</td>
             <td class="px-4 py-3 align-top text-[11px]">${(s.representatives || []).map(r => esc(r.name) + (r.position ? ' <span class="text-gray-400">(' + esc(r.position) + ')</span>' : '')).join('<br>') || '—'}</td>
-            <td class="px-4 py-3 align-top text-right font-mono">${s.bids} / ${s.awards}</td>
+            <td class="px-4 py-3 align-top text-right font-mono">${s.bids} / ${s.awards}<div class="text-[10px] text-gray-400 font-sans">${s.publicAwards ? s.publicAwards + ' public' : 'not public'}</div></td>
             <td class="px-4 py-3 align-top text-right">${d.canEdit && s.editable ? `<button type="button" onclick="window.workspaceManager.openSupplierForm(${s.id})" class="px-2 py-1 rounded border border-gray-300 text-[10px] font-bold text-gray-700 hover:bg-gray-50 cursor-pointer">Edit</button>` : '<span class="text-gray-300">—</span>'}</td></tr>`).join('')
           : '<tr><td colspan="7" class="px-4 py-8 text-center text-gray-400">No suppliers found.</td></tr>';
       }
@@ -7143,8 +7220,8 @@
       publicSupplierAggregate() {
         const map = {};
         this.publicView().filter(r => r.status === 'Awarded' && r.awardee).forEach(r => {
-          const k = r.awardee;
-          if (!map[k]) map[k] = { name: k, awards: [], total: 0 };
+          const k = normKey(r.awardee);        // same matching rule as the server's match_key, so "Astra Builders Corp." and "Astra Builders Corporation" are one supplier
+          if (!map[k]) map[k] = { name: r.awardee, awards: [], total: 0 };
           map[k].awards.push(r);
           map[k].total += r.contractAmount || 0;
         });

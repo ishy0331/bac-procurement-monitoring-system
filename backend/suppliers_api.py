@@ -20,7 +20,8 @@ from auth import require_role
 from db import get_db_connection
 from procurement_api import (ApiError, ValidationError, RETRYABLE_ERRNOS, clean_text, json_error, log_activity,
                              normalize_key, run_write)
-from workflow_api import _similar_suppliers
+from public_registry import published_award_counts
+from workflow_api import _similar_suppliers, find_supplier_by_key
 
 suppliers_bp = Blueprint("suppliers", __name__)
 
@@ -120,18 +121,36 @@ def list_suppliers():
     conn = get_db_connection()
     try:
         cur = conn.cursor(dictionary=True)
-        cur.execute("SELECT s.supplier_id, s.name, s.address, s.city, s.province, s.tin, s.philgeps_reg_no, "
-                    "s.data_source, (SELECT COUNT(*) FROM bids b WHERE b.supplier_id = s.supplier_id) AS bid_count, "
+        cur.execute("SELECT s.supplier_id, s.name, s.match_key, s.address, s.city, s.province, s.tin, "
+                    "s.philgeps_reg_no, s.data_source, "
+                    "(SELECT COUNT(*) FROM bids b WHERE b.supplier_id = s.supplier_id) AS bid_count, "
                     "(SELECT COUNT(*) FROM award_notices a WHERE a.supplier_id = s.supplier_id) AS award_count "
                     "FROM suppliers s WHERE s.data_source IN ('sample', 'encoded') ORDER BY s.name, s.supplier_id")
         rows = cur.fetchall()
         out = [_supplier_json(cur, r, g.user["role"]) for r in rows]
+        # Same source of truth as the Public Portal: how many PUBLISHED awards each supplier has there.
+        public = published_award_counts(conn)
     except Exception:
         current_app.logger.exception("Supplier list failed")
         return json_error("Could not load the suppliers.", 500)
     finally:
         conn.close()
-    resp = jsonify({"status": "success", "suppliers": out, "encryption": field_crypto.enabled(),
+    # One business can have a copy in 'sample' and another in 'encoded' (the two data sources are kept apart on
+    # purpose), or - from older data - two rows in one source. Flag them; never merge, hide or delete a record.
+    keys = {}
+    for row, item in zip(rows, out):
+        key = row["match_key"] or normalize_key(row["name"])
+        item["matchKey"] = key
+        keys.setdefault(key, []).append(item)
+    for item in out:
+        twins = [t for t in keys[item["matchKey"]] if t["id"] != item["id"]]
+        item["publicAwards"] = public.get(item["id"], 0)
+        item["sameBusinessAs"] = [{"id": t["id"], "dataSource": t["dataSource"]} for t in twins]
+        item["duplicateInSource"] = any(t["dataSource"] == item["dataSource"] for t in twins)
+    summary = {"records": len(out), "distinctBusinesses": len(keys),
+               "listedOnPublicPortal": sum(1 for i in out if i["publicAwards"] > 0),
+               "duplicateInSource": sum(1 for i in out if i["duplicateInSource"])}
+    resp = jsonify({"status": "success", "suppliers": out, "summary": summary, "encryption": field_crypto.enabled(),
                     "canEdit": g.user["role"] == "secretariat"})
     resp.headers["Cache-Control"] = "no-store"
     return resp
@@ -177,9 +196,7 @@ def register_supplier():
         key = normalize_key(c["name"])
         if not key:
             raise ValidationError({"name": "Enter the business name."})
-        cur.execute("SELECT supplier_id, name FROM suppliers WHERE data_source = 'encoded' AND match_key = %s LIMIT 1",
-                    (key,))
-        same = cur.fetchone()
+        same = find_supplier_by_key(cur, "encoded", key)
         if same:
             raise ValidationError({"name": f"Already registered as \"{same['name']}\"."})
         if c["tin"]:
@@ -220,9 +237,7 @@ def edit_supplier(supplier_id):
         c = validate_supplier(payload)
         key = normalize_key(c["name"])
         if key != row["match_key"]:
-            cur.execute("SELECT supplier_id, name FROM suppliers WHERE data_source = 'encoded' AND match_key = %s "
-                        "AND supplier_id <> %s LIMIT 1", (key, supplier_id))
-            same = cur.fetchone()
+            same = find_supplier_by_key(cur, "encoded", key, exclude_id=supplier_id)
             if same:
                 raise ValidationError({"name": f"Already registered as \"{same['name']}\"."})
         if c["tin"]:

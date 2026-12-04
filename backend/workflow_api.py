@@ -10,6 +10,9 @@ Replaces the browser-only "demo" actions of the registry with real, audited save
                                                                                  or Failed Bidding
     POST /api/procurements/<ref>/award       Secretariat   Recommended for Award -> Awarded
     POST /api/procurements/<ref>/contract    Secretariat   Awarded (no contract yet): record the contract
+    POST /api/procurements/<ref>/implementation  Secretariat  Awarded: Notice to Proceed (works, consulting) or
+                                                 Purchase Order (goods). For goods the PO may serve as the contract.
+    POST /api/procurements/<ref>/philgeps-award  Secretariat  Awarded: date the Notice of Award was posted on PhilGEPS
 
 Rules (the same ones seed.py validates for the sample data):
   * One transaction per step. The procurement row is locked FIRST (SELECT ... FOR UPDATE), the status is
@@ -128,12 +131,25 @@ def _premature_message(deadline):
             "and recommended by the BAC.")
 
 
+def find_supplier_by_key(cur, data_source, key, exclude_id=None):
+    """The existing supplier of this data_source whose name normalises to `key`, or None.
+
+    Older rows can have an empty match_key; matching on match_key alone would miss them and a second record of the
+    same business would be created. So rows with an empty key are compared on their normalised name too."""
+    cur.execute("SELECT supplier_id, name, match_key FROM suppliers WHERE data_source = %s "
+                "AND (match_key = %s OR match_key IS NULL OR match_key = '') ORDER BY supplier_id", (data_source, key))
+    for row in cur.fetchall():
+        if exclude_id is not None and row["supplier_id"] == exclude_id:
+            continue
+        if row["match_key"] == key or (not row["match_key"] and normalize_key(row["name"]) == key):
+            return row
+    return None
+
+
 def _ensure_supplier(cur, name, data_source):
     """Find the supplier by match_key within the same data_source, or create it."""
     key = normalize_key(name)
-    cur.execute("SELECT supplier_id, name FROM suppliers WHERE data_source = %s AND match_key = %s "
-                "ORDER BY supplier_id LIMIT 1", (data_source, key))
-    row = cur.fetchone()
+    row = find_supplier_by_key(cur, data_source, key)
     if row:
         return row["supplier_id"], row["name"], False
     sql = ("INSERT INTO suppliers (name, match_key, address, city, province, tin, philgeps_reg_no, "
@@ -214,6 +230,19 @@ def _duplicate_check(cur, table, column, value, label):
         raise ValidationError({column: f"{label} {value} is already used by another record."})
 
 
+def _philgeps_ref_owner(cur, ref):
+    """The procurement (id, reference_no) whose bid notice already carries this PhilGEPS reference, or None.
+    Compared without spaces and letter case, among City records (sample/encoded), not the PhilGEPS abstracts."""
+    key = re.sub(r"\s+", "", ref).upper()
+    cur.execute("SELECT n.procurement_id, n.philgeps_ref, p.reference_no FROM bid_notices n "
+                "JOIN procurements p ON p.procurement_id = n.procurement_id "
+                "WHERE n.philgeps_ref IS NOT NULL AND p.data_source IN ('sample', 'encoded')")
+    for row in cur.fetchall():
+        if re.sub(r"\s+", "", str(row["philgeps_ref"])).upper() == key:
+            return row
+    return None
+
+
 def _bids_of_notice(cur, notice_id):
     cur.execute("SELECT b.bid_id, b.bid_amount, b.rank_no, b.supplier_id, s.name AS supplier_name "
                 "FROM bids b JOIN suppliers s ON s.supplier_id = b.supplier_id WHERE b.notice_id = %s "
@@ -269,7 +298,7 @@ def fetch_workflow(cur, reference):
     notice = _latest_notice(cur, pid)
     bids = _bids_of_notice(cur, notice["notice_id"]) if notice else []
     resolution = _latest_resolution(cur, pid)
-    cur.execute("SELECT a.award_id, a.notice_no, a.award_date, a.awarded_amount, a.award_basis, a.bid_id, "
+    cur.execute("SELECT a.award_id, a.notice_no, a.award_date, a.published_date, a.awarded_amount, a.award_basis, a.bid_id, "
                 "a.contract_id, s.name AS supplier_name, c.contract_no, c.contract_date "
                 "FROM award_notices a JOIN suppliers s ON s.supplier_id = a.supplier_id "
                 "LEFT JOIN contracts c ON c.contract_id = a.contract_id "
@@ -302,7 +331,8 @@ def fetch_workflow(cur, reference):
         "award": ({"noaNo": award["notice_no"], "awardDate": _day(award["award_date"]),
                    "amount": _num(award["awarded_amount"]), "basis": award["award_basis"],
                    "supplier": award["supplier_name"], "contractNo": award["contract_no"],
-                   "contractDate": _day(award["contract_date"])} if award else None),
+                   "contractDate": _day(award["contract_date"]),
+                   "philgepsPostedDate": _day(award["published_date"])} if award else None),
         "requirePhilgepsRef": _setting(cur, "require_philgeps_ref", "1") == "1",
     }
 
@@ -353,6 +383,13 @@ def post_notice(reference):
             errors["deadline"] = "The submission deadline cannot be before the posting date."
         if not ref and _setting(cur, "require_philgeps_ref", "1") == "1":
             errors["philgepsRef"] = "A PhilGEPS reference number is required (system setting)."
+        if ref and "philgepsRef" not in errors:
+            other = _philgeps_ref_owner(cur, ref)
+            if other is not None:
+                where = ("this procurement's earlier notice" if other["procurement_id"] == locked["procurement_id"]
+                         else other["reference_no"])
+                errors["philgepsRef"] = (f"PhilGEPS reference {ref} is already recorded on {where}. PhilGEPS gives every "
+                                         "posting its own reference number: check that this notice was not posted twice.")
         if errors:
             raise ValidationError(errors)
         cur.execute("INSERT INTO bid_notices (procurement_id, notice_type, philgeps_ref, published_date, "
@@ -532,6 +569,12 @@ def _implementation(cur, procurement_id):
         cur.execute("SELECT doc_type, doc_no, doc_date, delivery_date, accepted_date FROM implementation_docs "
                     "WHERE procurement_id = %s", (procurement_id,))
         row = cur.fetchone()
+        contract = None
+        if row is not None:
+            cur.execute("SELECT c.contract_no, c.contract_date FROM award_notices a JOIN contracts c "
+                        "ON c.contract_id = a.contract_id WHERE a.procurement_id = %s ORDER BY a.award_id DESC LIMIT 1",
+                        (procurement_id,))
+            contract = cur.fetchone()
     except Exception as exc:
         if getattr(exc, "errno", None) == 1146:         # migrate_round5.py not run yet
             return None
@@ -540,7 +583,24 @@ def _implementation(cur, procurement_id):
         return None
     return {"type": row["doc_type"], "label": IMPL_LABEL.get(row["doc_type"], row["doc_type"]),
             "docNo": row["doc_no"], "docDate": _day(row["doc_date"]), "deliveryDate": _day(row["delivery_date"]),
-            "acceptedDate": _day(row["accepted_date"])}
+            "acceptedDate": _day(row["accepted_date"]),
+            "servesAsContract": po_serves_as_contract(row["doc_type"], row["doc_no"], _day(row["doc_date"]),
+                                                      contract and contract["contract_no"],
+                                                      contract and _day(contract["contract_date"]))}
+
+
+def po_serves_as_contract(doc_type, doc_no, doc_date, contract_no, contract_date):
+    """For goods the Purchase Order can serve as the contract. Such a PO is saved as the contract too, under the same
+    number and date (no separate contract document), so it is recognised by PO no./date == contract no./date."""
+    return bool(doc_type == "PO" and contract_no and doc_no == contract_no and doc_date == contract_date)
+
+
+def _philgeps_posting_problem(posted, award_date):
+    if award_date and posted < award_date:
+        return f"The PhilGEPS posting date cannot be before the award date ({award_date.isoformat()})."
+    if posted > today_local():
+        return "The PhilGEPS posting date cannot be in the future."
+    return None
 
 
 @workflow_bp.route("/api/procurements/<reference>/implementation", methods=["POST"])
@@ -556,33 +616,54 @@ def issue_implementation_doc(reference):
         if doc_type is None:
             raise ApiError("This procurement has no category, so the document type is unknown. Nothing was saved.", 409)
         label = IMPL_LABEL[doc_type]
+        as_contract = payload.get("poServesAsContract") is True
+        if as_contract and doc_type != "PO":
+            raise ApiError("Only a Purchase Order (goods) can serve as the contract. Record the contract first. "
+                           "Nothing was saved.", 409, code="not_goods")
         errors = {}
         doc_no = clean_text(payload, "docNo", errors, label=f"{label} no.", max_len=REF_MAX)
         doc_date = clean_date(payload, "docDate", errors, label=f"{label} date")
-        cur.execute("SELECT a.award_id, c.contract_no, c.contract_date FROM award_notices a "
+        cur.execute("SELECT a.award_id, a.award_date, a.contract_id, c.contract_no, c.contract_date FROM award_notices a "
                     "LEFT JOIN contracts c ON c.contract_id = a.contract_id WHERE a.procurement_id = %s "
                     "ORDER BY a.award_id DESC LIMIT 1", (locked["procurement_id"],))
         award = cur.fetchone()
-        if award is None or award["contract_no"] is None:
-            raise ApiError(f"Record the contract first: the {label} follows the contract. Nothing was saved.", 409,
-                           code="no_contract")
+        if award is None:
+            raise ApiError("No Notice of Award was found. Nothing was saved.", 409)
+        if as_contract and award["contract_id"] is not None:
+            raise ApiError(f"A contract ({award['contract_no']}) is already recorded, so the Purchase Order cannot "
+                           "also serve as the contract. Untick that option. Nothing was saved.", 409,
+                           code="contract_exists")
+        if not as_contract and award["contract_no"] is None:
+            hint = (' For goods you can tick "This Purchase Order serves as the contract" instead.'
+                    if doc_type == "PO" else "")
+            raise ApiError(f"Record the contract first: the {label} follows the contract.{hint} Nothing was saved.",
+                           409, code="no_contract")
         if _implementation(cur, locked["procurement_id"]) is not None:
             raise ApiError(f"This procurement already has a {label}. Nothing was saved.", 409, code="exists")
         if doc_date and award["contract_date"] and doc_date.isoformat() < _day(award["contract_date"]):
             errors["docDate"] = f"The {label} date cannot be before the contract date ({_day(award['contract_date'])})."
+        if doc_date and as_contract and award["award_date"] and doc_date.isoformat() < _day(award["award_date"]):
+            errors["docDate"] = f"The {label} date cannot be before the award date ({_day(award['award_date'])})."
         if doc_date and doc_date > today_local():
             errors["docDate"] = f"The {label} date cannot be in the future."
         if errors:
             raise ValidationError(errors)
         _duplicate_check(cur, "implementation_docs", "doc_no", doc_no, f"{label} no.")
+        if as_contract:
+            # The PO is also the contract: saved as the contract under the same number and date, so the PMR, the
+            # registry and the knowledge graph see a contract exactly as before.
+            contract_id = _insert_contract(cur, doc_no, doc_date)
+            cur.execute("UPDATE award_notices SET contract_id = %s WHERE award_id = %s", (contract_id, award["award_id"]))
         cur.execute("INSERT INTO implementation_docs (procurement_id, doc_type, doc_no, doc_date, issued_by) "
                     "VALUES (%s, %s, %s, %s, %s)", (locked["procurement_id"], doc_type, doc_no, doc_date,
                                                     g.user["user_id"]))
         cur.execute("UPDATE procurements SET updated_by = %s, updated_at = NOW() WHERE procurement_id = %s",
                     (g.user["user_id"], locked["procurement_id"]))
-        log_activity(cur, f"{label} recorded", f"{locked['reference_no']} - {label} {doc_no} dated {doc_date.isoformat()}.",
+        note = " (serves as the contract)" if as_contract else ""
+        log_activity(cur, f"{label} recorded",
+                     f"{locked['reference_no']} - {label} {doc_no} dated {doc_date.isoformat()}{note}.",
                      entity_id=locked["procurement_id"], tone="ok")
-        return {"message": f"{label} {doc_no} recorded for {locked['reference_no']}."}
+        return {"message": f"{label} {doc_no} recorded for {locked['reference_no']}{note}."}
     return _respond(reference, tx, "Notice to Proceed / Purchase Order")
 
 
@@ -626,6 +707,41 @@ def record_delivery(reference):
     return _respond(reference, tx, "delivery / acceptance")
 
 
+@workflow_bp.route("/api/procurements/<reference>/philgeps-award", methods=["POST"])
+@require_role("secretariat")
+def record_philgeps_award_posting(reference):
+    """Record the date the Notice of Award was posted on PhilGEPS (when it was not entered with the award)."""
+    def tx(cur):
+        payload = _payload()
+        locked = lock_procurement(cur, reference)
+        _require_status(locked, (AWARDED,), "recording the PhilGEPS posting of the Notice of Award")
+        errors = {}
+        posted = clean_date(payload, "philgepsPostedDate", errors, label="Date posted on PhilGEPS")
+        cur.execute("SELECT award_id, notice_no, award_date, published_date FROM award_notices WHERE procurement_id = %s "
+                    "ORDER BY award_id DESC LIMIT 1", (locked["procurement_id"],))
+        award = cur.fetchone()
+        if award is None:
+            raise ApiError("No Notice of Award was found. Nothing was saved.", 409)
+        if award["published_date"] is not None:
+            raise ApiError(f"The PhilGEPS posting of {award['notice_no']} is already recorded "
+                           f"({_day(award['published_date'])}). Nothing was saved.", 409, code="exists")
+        award_day = date.fromisoformat(_day(award["award_date"])) if award["award_date"] else None
+        if posted:
+            problem = _philgeps_posting_problem(posted, award_day)
+            if problem:
+                errors["philgepsPostedDate"] = problem
+        if errors:
+            raise ValidationError(errors)
+        cur.execute("UPDATE award_notices SET published_date = %s WHERE award_id = %s", (posted, award["award_id"]))
+        cur.execute("UPDATE procurements SET updated_by = %s, updated_at = NOW() WHERE procurement_id = %s",
+                    (g.user["user_id"], locked["procurement_id"]))
+        log_activity(cur, "NOA posted on PhilGEPS",
+                     f"{locked['reference_no']} - {award['notice_no']} posted on PhilGEPS {posted.isoformat()}.",
+                     entity_id=locked["procurement_id"], tone="ok")
+        return {"message": f"PhilGEPS posting of {award['notice_no']} recorded."}
+    return _respond(reference, tx, "PhilGEPS posting")
+
+
 @workflow_bp.route("/api/procurements/<reference>/award", methods=["POST"])
 @require_role("secretariat")
 def issue_award(reference):
@@ -636,6 +752,8 @@ def issue_award(reference):
         errors = {}
         noa_no = clean_text(payload, "noaNo", errors, label="Notice of Award no.", max_len=REF_MAX)
         award_date = clean_date(payload, "awardDate", errors, label="Award date")
+        philgeps_posted = clean_date(payload, "philgepsPostedDate", errors, label="Date posted on PhilGEPS",
+                                     required=False)
         contract_no, contract_date = _clean_contract(payload, errors, required=False)
         resolution = _latest_resolution(cur, locked["procurement_id"])
         if resolution is None or resolution["recommendation"] not in ("LCRB", "SCRB") \
@@ -657,6 +775,10 @@ def issue_award(reference):
             errors["awardDate"] = ("Premature award: " + _premature_message(deadline))
         if contract_date and award_date and contract_date < award_date:
             errors["contractDate"] = "The contract date cannot be before the award date."
+        if philgeps_posted:
+            problem = _philgeps_posting_problem(philgeps_posted, award_date)
+            if problem:
+                errors["philgepsPostedDate"] = problem
         if errors:
             raise ValidationError(errors)
         cur.execute("SELECT COUNT(*) AS n FROM award_notices WHERE procurement_id = %s", (locked["procurement_id"],))
@@ -671,10 +793,10 @@ def issue_award(reference):
         cur.execute("INSERT INTO award_notices (procurement_id, supplier_id, contract_id, bid_id, resolution_id, "
                     "notice_no, bid_reference_no, award_date, published_date, awarded_amount, award_basis, "
                     "mode_as_recorded, lot_no, lot_description, lot_quantity, certified_by_person_id, "
-                    "certifier_role, issued_by) VALUES (%s, %s, %s, %s, %s, %s, NULL, %s, NULL, %s, %s, NULL, NULL, "
+                    "certifier_role, issued_by) VALUES (%s, %s, %s, %s, %s, %s, NULL, %s, %s, %s, %s, NULL, NULL, "
                     "NULL, NULL, NULL, NULL, %s)",
                     (locked["procurement_id"], bid["supplier_id"], contract_id, bid["bid_id"],
-                     resolution["resolution_id"], noa_no, award_date, bid["bid_amount"],
+                     resolution["resolution_id"], noa_no, award_date, philgeps_posted, bid["bid_amount"],
                      BASIS_LABELS[resolution["recommendation"]], g.user["user_id"]))
         _set_status(cur, locked["procurement_id"], AWARDED)
         log_activity(cur, "Notice of Award issued",

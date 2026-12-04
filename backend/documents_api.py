@@ -67,6 +67,11 @@ LEFT JOIN users u   ON u.user_id = d.uploaded_by
 WHERE d.deleted_at IS NULL AND p.data_source IN ('sample', 'encoded') AND p.archived_at IS NULL
 """
 
+# The Public Portal shows a document only while its procurement is itself published (the same statuses as
+# public_registry.py). A document marked public on a record still in Pre-Procurement, under evaluation, recommended
+# or failed stays hidden until the record is published.
+PUBLIC_STATUS_SQL = " AND p.status IN ('Posted (ITB/RFQ)', 'Awarded')"
+
 
 class NotInstalled(Exception):
     pass
@@ -91,7 +96,7 @@ def _doc_json(r, public=False):
 def _search_filters(public):
     sql, params = LIST_SQL, []
     if public:
-        sql += " AND d.is_public = 1"
+        sql += " AND d.is_public = 1" + PUBLIC_STATUS_SQL
     q = (request.args.get("q") or "").strip()[:100]
     if q:
         like = f"%{q}%"
@@ -265,7 +270,7 @@ def _send(doc_id, public):
            "JOIN procurements p ON p.procurement_id = d.procurement_id WHERE d.document_id = %s AND d.deleted_at IS NULL "
            "AND p.data_source IN ('sample', 'encoded') AND p.archived_at IS NULL")
     try:
-        rows = _read(sql + (" AND d.is_public = 1" if public else ""), [doc_id])
+        rows = _read(sql + (" AND d.is_public = 1" + PUBLIC_STATUS_SQL if public else ""), [doc_id])
     except NotInstalled:
         return json_error(NOT_INSTALLED, 503, code="documents_not_installed")
     except Exception:

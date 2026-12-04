@@ -652,7 +652,8 @@ def flow(deadline_offset, res_offset, category="Goods"):
     sec.post(f"/api/procurements/{ref}/notice", headers=H, json={"noticeType": "ITB", "philgepsRef": f"1268{_seq[0]:04d}",
              "publishedDate": d(-30), "deadline": d(deadline_offset)})
     names = ["Alpha Quarry Works", "Bayside Hardware Trading", "Cedar Medical Supply", "Delta Printing House",
-             "Echo Tile Center", "Foxtrot Lumber Yard", "Golf Paint Depot", "Hotel Steel Works", "India Cement Corp"]
+             "Echo Tile Center", "Foxtrot Lumber Yard", "Golf Paint Depot", "Hotel Steel Works", "India Cement Corp",
+             "Juliet Glass Supply", "Kilo Office Depot", "Lima Electrical Trading", "Mike Pipe Center", "November Sand Co"]
     sec.post(f"/api/procurements/{ref}/bids", headers=H, json={"bids": [{"supplier": names[_seq[0] - 1], "amount": "200000"}]})
     bid = sec.get(f"/api/procurements/{ref}/workflow").get_json()["bids"][0]["bidId"]
     r = mem.post(f"/api/procurements/{ref}/resolution", headers=H, json={"resolutionNo": f"BAC-P-{_seq[0]}", "recommendation": "SCRB",
@@ -867,6 +868,81 @@ try:
 except ImportError:
     SKIPPED.append("GPPB PMR workbook content (openpyxl not installed)")
 check("a public visitor cannot get the GPPB PMR", app_module.app.test_client().get("/api/reports/pmr-gppb.xlsx").status_code in (401, 403))
+
+# ============================================================================================
+print("=== T. BAC feedback (2026-12-04): PO as contract for goods, NTP visibility, PhilGEPS posting records ===")
+# --- S1. Goods: the Purchase Order serves as the contract (no separate contract)
+ref_s1, _ = flow(-9, -5)
+check("setup: goods award without a contract", award(ref_s1, -3, "NOA-S-1").status_code == 200)
+r = impl(ref_s1, docNo="PO-S-1", docDate=d(-2))
+check("a PO without a contract and without the option is still refused (409 no_contract)", r.status_code == 409
+      and r.get_json().get("code") == "no_contract" and "serves as the contract" in r.get_json()["message"], r.get_json())
+r = impl(ref_s1, docNo="PO-S-1", docDate=d(-4), poServesAsContract=True)
+check("a PO-as-contract dated before the award is refused", r.status_code == 400 and "docDate" in r.get_json()["errors"], r.get_json())
+r = impl(ref_s1, docNo="PO-S-1", docDate=d(-2), poServesAsContract=True)
+check("goods: the PO is recorded as the contract", r.status_code == 200 and "serves as the contract" in r.get_json()["message"], r.get_json())
+check("a contract row with the PO's number and date is linked to the award",
+      q("SELECT c.contract_no, c.contract_date FROM award_notices a JOIN contracts c ON c.contract_id = a.contract_id "
+        "WHERE a.notice_no = 'NOA-S-1'")[0] == ("PO-S-1", date.fromisoformat(d(-2))))
+wf = sec.get(f"/api/procurements/{ref_s1}/workflow").get_json()
+check("the workflow marks the PO as serving as the contract", wf["implementation"]["servesAsContract"] is True
+      and wf["award"]["contractNo"] == "PO-S-1", wf.get("implementation"))
+row = registry_row(sec, ref_s1)
+check("the registry marks it too, so the next action is 'Record Delivery'", row["contractNo"] == "PO-S-1"
+      and row["implementation"]["servesAsContract"] is True, row)
+check("the ordinary PO (after a separate contract) is not marked as the contract",
+      registry_row(sec, ref_po)["implementation"]["servesAsContract"] is False)
+check("the activity log says the PO serves as the contract",
+      q("SELECT COUNT(*) FROM activity_log WHERE detail LIKE '%PO-S-1%serves as the contract%'")[0][0] == 1)
+check("delivery and acceptance work as before", sec.post(f"/api/procurements/{ref_s1}/implementation/complete", headers=H,
+      json={"deliveryDate": d(-1), "acceptedDate": d(0)}).status_code == 200)
+# --- S2. The option is refused when it does not apply
+ref_s2, _ = flow(-9, -5, category="Infrastructure")
+award(ref_s2, -3, "NOA-S-2")
+r = impl(ref_s2, docNo="NTP-S-2", docDate=d(-2), poServesAsContract=True)
+check("works: a Notice to Proceed cannot serve as the contract (409 not_goods)", r.status_code == 409
+      and r.get_json().get("code") == "not_goods", r.get_json())
+check("...and no contract was created", q("SELECT contract_id FROM award_notices WHERE notice_no = 'NOA-S-2'")[0][0] is None)
+ref_s3, _ = flow(-9, -5)
+award(ref_s3, -3, "NOA-S-3")
+sec.post(f"/api/procurements/{ref_s3}/contract", json={"contractNo": "CON-S-3", "contractDate": d(-2)}, headers=H)
+r = impl(ref_s3, docNo="PO-S-3", docDate=d(-1), poServesAsContract=True)
+check("goods with a separate contract: the option is refused (409 contract_exists)", r.status_code == 409
+      and r.get_json().get("code") == "contract_exists", r.get_json())
+check("goods with a separate contract: the ordinary PO still works",
+      impl(ref_s3, docNo="PO-S-3", docDate=d(-1)).status_code == 200)
+# --- S3. PhilGEPS: the same reference number cannot be recorded on two postings
+r = sec.post("/api/procurements", headers=H, json={"title": "PhilGEPS duplicate test", "abc": "250000", "unit": "Test Unit",
+             "mode": "Public Bidding", "category": "Goods"})
+ref_s4 = r.get_json()["procurement"]["id"]
+used = q("SELECT philgeps_ref FROM bid_notices n JOIN procurements p ON p.procurement_id = n.procurement_id "
+         "WHERE p.reference_no = ?", (ref_s1,))[0][0]
+r = sec.post(f"/api/procurements/{ref_s4}/notice", headers=H, json={"noticeType": "ITB", "philgepsRef": " " + used.lower() + " ",
+             "publishedDate": d(-1), "deadline": d(10)})
+check("a PhilGEPS reference already on another record is refused (spaces/case ignored)", r.status_code == 400
+      and ref_s1 in r.get_json()["errors"]["philgepsRef"], r.get_json())
+check("...and the record stays Pre-Procurement", q("SELECT status FROM procurements WHERE reference_no=?", (ref_s4,))[0][0] == "Pre-Procurement")
+r = sec.post(f"/api/procurements/{ref_s4}/notice", headers=H, json={"noticeType": "ITB", "philgepsRef": "12689999",
+             "publishedDate": d(-1), "deadline": d(10)})
+check("a new PhilGEPS reference is accepted", r.status_code == 200, r.get_json())
+# --- S4. PhilGEPS posting date of the Notice of Award
+ref_s5, _ = flow(-9, -5)
+r = sec.post(f"/api/procurements/{ref_s5}/award", headers=H, json={"noaNo": "NOA-S-5", "awardDate": d(-3), "philgepsPostedDate": d(-4)})
+check("a PhilGEPS posting date before the award date is refused", r.status_code == 400
+      and "philgepsPostedDate" in r.get_json()["errors"], r.get_json())
+r = sec.post(f"/api/procurements/{ref_s5}/award", headers=H, json={"noaNo": "NOA-S-5", "awardDate": d(-3), "philgepsPostedDate": d(-2)})
+check("the NOA can be saved with its PhilGEPS posting date", r.status_code == 200, r.get_json())
+check("the workflow and registry show the posting date",
+      sec.get(f"/api/procurements/{ref_s5}/workflow").get_json()["award"]["philgepsPostedDate"] == d(-2)
+      and registry_row(sec, ref_s5)["noaPhilgepsDate"] == d(-2))
+pg = lambda ref, **kw: sec.post(f"/api/procurements/{ref}/philgeps-award", headers=H, json=kw)  # noqa: E731
+check("the posting date cannot be recorded twice (409)", pg(ref_s5, philgepsPostedDate=d(0)).status_code == 409)
+check("an award without the date can get it later", registry_row(sec, ref_s1)["noaPhilgepsDate"] is None
+      and pg(ref_s1, philgepsPostedDate=d(0)).status_code == 200 and registry_row(sec, ref_s1)["noaPhilgepsDate"] == d(0))
+check("a future posting date is refused", pg(ref_s3, philgepsPostedDate=d(2)).status_code == 400)
+check("a member cannot record the PhilGEPS posting (403)", mem.post(f"/api/procurements/{ref_s3}/philgeps-award", headers=H,
+      json={"philgepsPostedDate": d(0)}).status_code == 403)
+check("not possible before the award (409 wrong_status)", pg(ref_s4, philgepsPostedDate=d(0)).status_code == 409)
 
 print(f"\nTOTAL: {sum(RESULTS)}/{len(RESULTS)} passed  (SIMULATED - SQLite stand-in for MariaDB, no Neo4j)")
 if SKIPPED:

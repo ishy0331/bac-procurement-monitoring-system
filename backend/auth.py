@@ -45,6 +45,7 @@ from functools import wraps
 from flask import Blueprint, current_app, g, jsonify, request, session
 from werkzeug.security import check_password_hash, generate_password_hash
 
+from clock import now_local
 from db import get_db_connection
 
 # ---------------------------------------------------------------------------
@@ -74,6 +75,12 @@ PENDING_ALLOWED_ENDPOINTS = {"auth.change_password", "auth.logout", "auth.me"}
 # Used when the username does not exist, so a wrong username takes as long to
 # reject as a wrong password (no timing difference to probe usernames).
 _DUMMY_HASH = generate_password_hash(secrets.token_hex(16), method="scrypt")
+
+def _db_now():
+    """Current City time as a naive datetime. Same clock as the database session (see db.py), so stored times
+    (lock expiry, activity-log time) and the times they are compared with agree."""
+    return now_local().replace(tzinfo=None)
+
 
 # Clock function (replaceable in automated tests).
 _clock = time.time
@@ -345,7 +352,7 @@ def login():
         conn.autocommit = False
         cur = conn.cursor(dictionary=True, buffered=True)
         row = _lock_user_row(cur, username=username)
-        now_dt = datetime.now()
+        now_dt = _db_now()
 
         if row is None:
             check_password_hash(_DUMMY_HASH, password)        # equal timing
@@ -425,7 +432,7 @@ def change_password():
             return _json_error("Please sign in again.", 401)
 
         if not check_password_hash(row["password_hash"], current_pw):
-            locked = _record_failure(cur, row, datetime.now())
+            locked = _record_failure(cur, row, _db_now())
             conn.commit()
             if locked:
                 session.clear()
@@ -558,7 +565,7 @@ def forgot_password():
                     "AND c.entity_id = l.entity_id AND c.log_id > l.log_id AND c.action IN ({closing}))"
                     .format(closing=", ".join(["%s"] * len(_RESET_CLOSING_ACTIONS))),
                     (row["user_id"], RESET_REQUEST_ACTION,
-                     datetime.now() - timedelta(minutes=RESET_REQUEST_COOLDOWN_MINUTES),
+                     _db_now() - timedelta(minutes=RESET_REQUEST_COOLDOWN_MINUTES),
                      *_RESET_CLOSING_ACTIONS))
         if int(cur.fetchone()["n"]) == 0:
             _log_anonymous(cur, row, RESET_REQUEST_ACTION,
@@ -604,7 +611,7 @@ def list_password_resets():
         conn = get_db_connection()
         cur = conn.cursor(dictionary=True, buffered=True)
         cur.execute(OPEN_RESET_REQUESTS_SQL,
-                    (RESET_REQUEST_ACTION, datetime.now() - timedelta(days=RESET_REQUEST_OPEN_DAYS),
+                    (RESET_REQUEST_ACTION, _db_now() - timedelta(days=RESET_REQUEST_OPEN_DAYS),
                      RESET_REQUEST_ACTION, *_RESET_CLOSING_ACTIONS))
         requests_ = [{
             "requestId": r["request_id"], "requestedAt": _iso_dt(r["requested_at"]),
@@ -613,7 +620,7 @@ def list_password_resets():
         } for r in cur.fetchall() if r["status"] != "Disabled"]
         cur.execute("SELECT user_id, username, full_name, role, status, locked_until, last_login_at "
                     "FROM users ORDER BY role, username")
-        now_dt = datetime.now()
+        now_dt = _db_now()
         users = [{
             "userId": u["user_id"], "username": u["username"], "fullName": u["full_name"],
             "role": u["role"], "roleLabel": ROLE_LABELS.get(u["role"], u["role"]), "status": u["status"],

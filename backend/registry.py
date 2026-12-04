@@ -45,7 +45,9 @@ SELECT
     r.recommendation,
     a.notice_no           AS award_notice_no,
     a.award_date,
+    a.published_date      AS award_philgeps_date,
     ct.contract_no,
+    ct.contract_date,
     sb.bid_amount         AS shown_bid_amount,
     s.name                AS shown_supplier_name
 FROM procurements p
@@ -131,6 +133,8 @@ def row_to_frontend(row):
         "awardDate": _iso_date(row["award_date"]),
         "noticeType": row["notice_type"],
         "contractNo": row.get("contract_no"),
+        "contractDate": _iso_date(row.get("contract_date")),
+        "noaPhilgepsDate": _iso_date(row.get("award_philgeps_date")),
         "dataSource": row["data_source"],
     }
 
@@ -158,5 +162,11 @@ def fetch_registry(conn):
             raise
         impl = {}
     for item in items:
-        item["implementation"] = impl.get(item["id"])
+        im = impl.get(item["id"])
+        if im is not None:
+            # For goods a PO can serve as the contract (saved under the same number and date; see workflow_api.py).
+            im["servesAsContract"] = bool(im["type"] == "PO" and item.get("contractNo")
+                                          and im["docNo"] == item["contractNo"]
+                                          and im["docDate"] == item.get("contractDate"))
+        item["implementation"] = im
     return items
