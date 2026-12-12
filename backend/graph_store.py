@@ -53,8 +53,7 @@ _log = logging.getLogger(__name__)
 DATA_LABEL = "Synced City Data"
 NOTICE = ("Snapshot of the system's City procurement records (sample records and records encoded by the BAC "
           "Secretariat), copied from MariaDB into Neo4j. It is not live data: the graph is updated automatically "
-          "after each save, so a change appears here once that sync has finished. Sample records are fictional; "
-          "none of these are PhilGEPS reference data.")
+          "after each save, so a change appears here once that sync has finished. Sample records are fictional.")
 MARKER_PROPS = {"syncOwner", "syncRunId"}            # ownership bookkeeping written by graph_sync.py; not returned
 
 READ_INFO = (f"MATCH (i:`{INFO_LABEL}` {{syncKey: $infoKey}}) WHERE i.syncOwner = $owner "

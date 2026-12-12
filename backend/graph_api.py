@@ -43,7 +43,7 @@ GRAPH_SOURCES = ("sample", "encoded")               # sample records + records e
 SOURCE_LABELS = {"sample": "Sample Data", "encoded": "Encoded Records"}   # shown on nodes, statistics, exports
 SOURCE_NOTICES = {
     "sample": ("Sample records are fictional and for demonstration only; they are not "
-               "Santa Rosa City procurement records and not PhilGEPS reference data."),
+               "Santa Rosa City procurement records."),
     "encoded": ("Encoded records are saved by the BAC Secretariat in the Procurement Encoding tab "
                 "and are added to the graph automatically."),
 }

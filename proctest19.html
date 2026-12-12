@@ -487,16 +487,12 @@
           </div>
 
           <div class="bg-white border border-gray-200 rounded-xl p-4 sm:p-5 shadow-sm space-y-4 min-w-0">
-            <!-- Graph data: Sample City Graph (default), PhilGEPS reference graph or Neo4j synced graph - never mixed -->
+            <!-- Graph data: City records (default) or Neo4j synced graph - never mixed -->
             <div class="flex flex-wrap items-center gap-2 pb-3 border-b border-gray-100" role="tablist" aria-label="Graph data">
               <span class="text-[10px] uppercase tracking-wider font-bold text-gray-500 mr-1">Graph data</span>
               <button type="button" data-kg-mode="sample" class="kg-mode ds-tab rounded-lg px-3 py-2 text-left transition cursor-pointer">
                 <div class="text-xs font-bold"><i class="fa-solid fa-city mr-1"></i>City Records</div>
                 <div class="ds-sub text-[10px] text-gray-500">Saved in this system</div>
-              </button>
-              <button type="button" data-kg-mode="reference" class="kg-mode ds-tab rounded-lg px-3 py-2 text-left transition cursor-pointer">
-                <div class="text-xs font-bold"><i class="fa-solid fa-book-open mr-1"></i>PhilGEPS Reference</div>
-                <div class="ds-sub text-[10px] text-gray-500">Other agencies &bull; for comparison</div>
               </button>
               <button type="button" data-kg-mode="neo4j" data-show-for="admin" class="hidden kg-mode ds-tab rounded-lg px-3 py-2 text-left transition cursor-pointer">
                 <div class="text-xs font-bold"><i class="fa-solid fa-database mr-1"></i>Neo4j Copy</div>
@@ -605,7 +601,7 @@
               <div id="inspector" class="xl:w-[340px] shrink-0 border-t xl:border-t-0 xl:border-l border-gray-200 p-4 overflow-y-auto thin-scroll xl:h-[640px] bg-white min-w-0">
               <div class="flex items-center justify-between gap-2 border-b border-gray-100 pb-2 mb-4">
                 <h3 class="text-xs font-bold uppercase tracking-wider text-gray-600">Selected Record Details</h3>
-                <span id="kg-inspector-source" class="text-[10px] font-mono text-gray-400">Source: PhilGEPS award abstracts (other agencies)</span>
+                <span id="kg-inspector-source" class="text-[10px] font-mono text-gray-400"></span>
               </div>
               <div id="inspector-body"></div>
               </div>
@@ -1631,7 +1627,7 @@
         recordedText: 'Read directly from the sample records in the database (procurements, bids, BAC resolutions, award notices, suppliers).',
         overviewIntro: 'Click any node or relationship to inspect it. Every node is one sample database record (' + label + '). Nodes with a gold badge take part in more than one sample procurement.',
         mergedHeading: 'Entities in more than one sample procurement',
-        overviewNote: 'Sample nodes are keyed by database record IDs. Suppliers are never merged by name, and sample records are never combined with the PhilGEPS reference data or any other data source.',
+        overviewNote: 'Sample nodes are keyed by database record IDs. Suppliers are never merged by name, and sample records are never combined with any other data source.',
         inspectorSource: 'Source: ' + label + ' (data_source = ' + ((data && data.dataSources) || ['sample']).join(' + ') + ')',
         nodeBadge: '<span class="demo-pill">' + esc(label) + '</span>',
         cypherCaption: 'Equivalent Cypher pattern, for illustration only. The query runs in this page; Neo4j is not connected.',
@@ -1890,7 +1886,7 @@
         recordedText: 'Read from the Neo4j graph database. It was written there by the last synchronization from the MariaDB records; it is a snapshot, not live data.',
         overviewIntro: 'Click any node or relationship to inspect it. Every node is one Neo4j node of the synced sample records (' + label + '); labels and relationship types are exactly as stored in Neo4j. Snapshot from the last sync: ' + synced + '.',
         mergedHeading: 'Entities in more than one synced procurement',
-        overviewNote: 'Nodes are identified by their MariaDB record keys (for example Procurement:101). Only relationships recorded in Neo4j are shown; no links are inferred. This graph is never combined with the Sample City Graph or the PhilGEPS reference data.',
+        overviewNote: 'Nodes are identified by their MariaDB record keys (for example Procurement:101). Only relationships recorded in Neo4j are shown; no links are inferred. This graph is never combined with the Sample City Graph.',
         inspectorSource: 'Source: Neo4j snapshot · last sync ' + synced,
         nodeBadge: '<span class="demo-pill neo-pill">' + esc(label) + '</span>',
         cypherCaption: 'Cypher pattern over the Neo4j labels and relationship types. In this page it is evaluated on the snapshot loaded from Neo4j (GET /api/graph/neo4j); no query is sent to Neo4j.',
@@ -3802,7 +3798,8 @@
       }
 
       activateKGMode(mode) {
-        this.kgMode = mode === 'reference' ? 'reference' : mode === 'neo4j' && this.roleKey === 'admin' ? 'neo4j' : 'sample';
+        // The PhilGEPS reference graph is no longer offered in the Knowledge Graph tab: only City records or the Neo4j copy.
+        this.kgMode = mode === 'neo4j' && this.roleKey === 'admin' ? 'neo4j' : 'sample';
         if (this.kgMode !== 'reference' && this.kgView === 'suppliers') this.kgView = 'graph';
         const sample = this.kgMode === 'sample', neo = this.kgMode === 'neo4j';
         // Each mode shows only its own graph. Neo4j mode never falls back to MariaDB or the sample graph.
@@ -4078,7 +4075,7 @@
           return;
         }
         const M = G.meta;
-        const rows = [['CITY GRAPH DATA: ' + (M.notice || 'Fictional sample procurement records for demonstration only. They are not Santa Rosa City procurement records and not PhilGEPS reference data.')],
+        const rows = [['CITY GRAPH DATA: ' + (M.notice || 'Fictional sample procurement records for demonstration only. They are not Santa Rosa City procurement records.')],
           ['Data source: ' + sourceText(M.dataSources)], [],
           ['NODES'], ['Node ID', 'Type', 'Label', 'Properties', 'Sample procurements']];
         G.nodes.forEach(n => rows.push([n.id, n.type, n.label,
