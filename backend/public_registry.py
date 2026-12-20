@@ -64,6 +64,7 @@ SELECT
     p.procurement_class,
     p.abc,
     p.status,
+    p.fiscal_year,
     m.name             AS mode_name,
     n.notice_id,
     n.notice_type,
@@ -91,14 +92,14 @@ LEFT JOIN award_notices a
                          WHERE a2.procurement_id = p.procurement_id)
 LEFT JOIN suppliers s
        ON s.supplier_id = a.supplier_id
-WHERE p.data_source IN ('sample', 'encoded')
+WHERE p.data_source IN ('sample', 'encoded', 'public')
   AND p.status IN ('Posted (ITB/RFQ)', 'Awarded')
   AND p.archived_at IS NULL           -- archived (soft-deleted) records are never public
 ORDER BY p.procurement_id
 """
 
 NOTICE_FIELDS = ("id", "title", "unit", "mode", "category", "abc", "status",
-                 "noticeType", "philgeps", "deadline")
+                 "noticeType", "philgeps", "deadline", "fiscalYear")
 AWARD_FIELDS = NOTICE_FIELDS + ("awardee", "contractAmount", "noa", "awardDate")
 
 PUBLIC_FIELDS_BY_STATUS = {
@@ -151,6 +152,7 @@ def row_to_public(row):
         "deadline": _iso_date(row["submission_deadline"]),
         "awardee": row["awardee_name"],
         "contractAmount": _number(row["awarded_amount"]),
+        "fiscalYear": row.get("fiscal_year"),
         "noa": row["award_notice_no"],
         "awardDate": _iso_date(row["award_date"]),
     }

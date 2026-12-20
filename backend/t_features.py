@@ -560,8 +560,9 @@ try:
     import openpyxl  # noqa: F401
     wb = openpyxl.load_workbook(io.BytesIO(sec.get("/api/reports/pmr.xlsx").data))
     ws = wb.active
-    hdr = [c.value for c in ws[3]]
-    num = ws["F4"].value
+    hrow = next(r for r in range(1, 20) if ws.cell(r, 1).value == "Procurement ID")   # below the official header
+    hdr = [c.value for c in ws[hrow]]
+    num = ws.cell(hrow + 1, 6).value
     check("openpyxl reads the workbook: header row and ABC as a number", hdr[0] == "Procurement ID" and isinstance(num, (int, float)),
           (hdr, num))
 except ImportError:

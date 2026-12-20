@@ -36,6 +36,7 @@ SELECT
     p.target_timeline,
     p.status,
     p.data_source,
+    p.fiscal_year,
     m.name                AS mode_name,
     n.notice_type,
     n.philgeps_ref,
@@ -78,7 +79,7 @@ LEFT JOIN bids sb
                 LIMIT 1))
 LEFT JOIN suppliers s
        ON s.supplier_id = sb.supplier_id
-WHERE p.data_source IN ('sample', 'encoded')
+WHERE p.data_source IN ('sample', 'encoded', 'public')
   AND p.archived_at IS NULL           -- archived (soft-deleted) records are hidden
 ORDER BY p.procurement_id DESC      -- newest record first
 """
@@ -136,6 +137,7 @@ def row_to_frontend(row):
         "contractDate": _iso_date(row.get("contract_date")),
         "noaPhilgepsDate": _iso_date(row.get("award_philgeps_date")),
         "dataSource": row["data_source"],
+        "fiscalYear": row.get("fiscal_year"),
     }
 
 

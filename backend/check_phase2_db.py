@@ -133,7 +133,7 @@ def main():
         print("\n3b. One Notice of Award per City procurement (not enforced by the schema)")
         cur.execute("SELECT p.reference_no, COUNT(*) FROM procurements p "
                     "JOIN award_notices a ON a.procurement_id = p.procurement_id "
-                    "WHERE p.data_source IN ('sample', 'encoded') "
+                    "WHERE p.data_source IN ('sample', 'encoded', 'public') "
                     "GROUP BY p.procurement_id, p.reference_no HAVING COUNT(*) > 1")
         multi = [f"{_text(r[0])} ({r[1]} notices)" for r in cur.fetchall()]
         report(not multi, "no City procurement has more than one award notice",

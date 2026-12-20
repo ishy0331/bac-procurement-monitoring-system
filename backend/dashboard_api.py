@@ -22,7 +22,7 @@ from collections import defaultdict
 from datetime import date, datetime
 from clock import now_local, today_local
 
-from flask import Blueprint, current_app, jsonify
+from flask import Blueprint, current_app, jsonify, request
 
 from auth import require_role
 from db import get_db_connection
@@ -84,15 +84,18 @@ def _int_setting(settings, key, default):
         return default
 
 
-def build_dashboard(cur, today=None):
+def build_dashboard(cur, today=None, year=None):
+    """year: a fiscal year (int) to show only that year's procurements, or None for all years."""
     today = today or today_local()
     settings = _settings(cur)
     rules = {k: _int_setting(settings, k, v) for k, v in FOLLOW_UP_DEFAULTS.items()}
     alert_days = _int_setting(settings, "deadline_alert_days", 3)
 
-    cur.execute("SELECT procurement_id, reference_no, title, status, abc, data_source, created_at "
-                "FROM procurements WHERE data_source IN ('sample', 'encoded') AND archived_at IS NULL")
-    procs = {p["procurement_id"]: p for p in cur.fetchall()}
+    cur.execute("SELECT procurement_id, reference_no, title, status, abc, data_source, fiscal_year, created_at "
+                "FROM procurements WHERE data_source IN ('sample', 'encoded', 'public') AND archived_at IS NULL")
+    all_procs = cur.fetchall()
+    years = sorted({p["fiscal_year"] for p in all_procs if p["fiscal_year"]}, reverse=True)
+    procs = {p["procurement_id"]: p for p in all_procs if year is None or p["fiscal_year"] == year}
     ids = list(procs)
 
     def rows(sql):
@@ -143,7 +146,9 @@ def build_dashboard(cur, today=None):
         "savings": round(awarded_abc - awarded_value, 2),
         "savingsPct": round((awarded_abc - awarded_value) / awarded_abc * 100, 1) if awarded_abc else None,
         "avgBids": _avg([n["bids_received"] for n in counted]),
-        "openNotices": stages.get("Posted (ITB/RFQ)", 0),
+        # imported public notices have no recorded outcome; they are not "open for bidding"
+        "openNotices": sum(1 for p in procs.values() if p["status"] == "Posted (ITB/RFQ)" and p["data_source"] != "public"),
+        "publicNoOutcome": sum(1 for p in procs.values() if p["status"] == "Posted (ITB/RFQ)" and p["data_source"] == "public"),
         "failed": stages.get("Failed Bidding", 0),
     }
 
@@ -165,6 +170,8 @@ def build_dashboard(cur, today=None):
 
         item = {"id": p["reference_no"], "title": p["title"], "status": p["status"]}
         status = p["status"]
+        if p["data_source"] == "public":    # imported history: no follow-up alerts (the outcome is just not public)
+            continue
         if status == "Posted (ITB/RFQ)" and n and _d(n["submission_deadline"]):
             left = _days(today, n["submission_deadline"])
             if left is not None and 0 <= left <= alert_days:
@@ -195,19 +202,21 @@ def build_dashboard(cur, today=None):
     }
 
     # ---- Supplier concentration (awarded value per supplier)
-    by_supplier = defaultdict(lambda: {"name": "", "awards": 0, "value": 0.0, "bids": 0, "wins": 0})
+    by_supplier = defaultdict(lambda: {"id": None, "name": "", "awards": 0, "value": 0.0, "bids": 0, "wins": 0})
     for b in bids:
         s = by_supplier[b["supplier_id"]]
+        s["id"] = b["supplier_id"]
         s["name"] = b["supplier_name"]
         s["bids"] += 1
     for pid in awarded_ids:
         a = latest_award[pid]
         s = by_supplier[a["supplier_id"]]
+        s["id"] = a["supplier_id"]
         s["name"] = a["supplier_name"]
         s["awards"] += 1
         s["value"] += _f(a["awarded_amount"])
     top = sorted((v for v in by_supplier.values() if v["awards"]), key=lambda v: -v["value"])
-    suppliers = [{"name": v["name"], "awards": v["awards"], "value": round(v["value"], 2), "bids": v["bids"],
+    suppliers = [{"id": v["id"], "name": v["name"], "awards": v["awards"], "value": round(v["value"], 2), "bids": v["bids"],
                   "share": round(v["value"] / awarded_value * 100, 1) if awarded_value else 0.0} for v in top[:8]]
     top_share = suppliers[0]["share"] if suppliers else 0.0
     hhi = round(sum((v["value"] / awarded_value * 100) ** 2 for v in top), 0) if awarded_value else None
@@ -231,7 +240,7 @@ def build_dashboard(cur, today=None):
                                     f"({a['supplier_name']}); the lower bids were found not responsive."})
     for v in suppliers:
         if len(awarded_ids) >= 3 and v["share"] >= HIGH_SHARE * 100:
-            flags.append({"type": "high_share", "id": None, "title": v["name"],
+            flags.append({"type": "high_share", "id": None, "supplierId": v["id"], "title": v["name"],
                           "detail": f"{v['share']}% of the total awarded value ({v['awards']} award(s))."})
     # Bidders in the same procurement that share a representative (supplier_representatives -> persons)
     supplier_ids = sorted({b["supplier_id"] for b in bids})
@@ -307,6 +316,7 @@ def build_dashboard(cur, today=None):
 
     return {
         "fiscalYear": settings.get("active_fiscal_year"),
+        "year": year, "years": years,
         "generatedAt": now_local().strftime("%Y-%m-%d %H:%M"),
         "kpis": kpis, "stages": [{"name": s, "count": stages.get(s, 0)} for s in STATUSES], "timeliness": timeliness,
         "suppliers": suppliers, "concentration": {"topShare": top_share, "hhi": hhi,
@@ -333,6 +343,11 @@ def _document_completeness(cur, awarded_ids):
     return round((len(awarded_ids) - len(missing)) / len(awarded_ids) * 100, 1), missing
 
 
+def _year_arg():
+    raw = (request.args.get("year") or "").strip()
+    return int(raw) if raw.isdigit() and 2000 <= int(raw) <= 2100 else None
+
+
 @dashboard_bp.route("/api/dashboard", methods=["GET"])
 @require_role(*STAFF_ROLES)
 def get_dashboard():
@@ -340,7 +355,7 @@ def get_dashboard():
     try:
         conn = get_db_connection()
         cur = conn.cursor(dictionary=True, buffered=True)
-        data = build_dashboard(cur)
+        data = build_dashboard(cur, year=_year_arg())
         cur.close()
     except Exception:
         current_app.logger.exception("Could not build the dashboard")

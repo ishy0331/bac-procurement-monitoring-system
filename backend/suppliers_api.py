@@ -26,7 +26,7 @@ from workflow_api import _similar_suppliers, find_supplier_by_key
 suppliers_bp = Blueprint("suppliers", __name__)
 
 STAFF_ROLES = ("secretariat", "member", "admin")
-CITY_SOURCES = ("sample", "encoded")
+CITY_SOURCES = ("sample", "encoded", "public")
 TIN_PATTERN = re.compile(r"^\d{3}-\d{3}-\d{3}(-\d{3,5})?$")
 REG_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 ./-]{0,39}$")
 MAX_REPS = 5
@@ -76,7 +76,7 @@ def validate_supplier(payload):
 def _tin_taken(cur, tin, exclude_id=None):
     """TINs are encrypted with a random IV, so they cannot be compared in SQL: decrypt and compare here."""
     cur.execute("SELECT supplier_id, name, tin FROM suppliers WHERE tin IS NOT NULL AND tin <> '' "
-                "AND data_source IN ('sample', 'encoded')")
+                "AND data_source IN ('sample', 'encoded', 'public')")
     for r in cur.fetchall():
         if exclude_id is not None and r["supplier_id"] == exclude_id:
             continue
@@ -111,7 +111,7 @@ def _supplier_json(cur, row, role):
     return {"id": row["supplier_id"], "name": row["name"], "address": row["address"], "city": row["city"],
             "province": row["province"], "tin": tin if role in ("secretariat", "admin") else field_crypto.mask_tin(tin),
             "philgepsRegNo": row["philgeps_reg_no"], "dataSource": row["data_source"],
-            "editable": row["data_source"] == "encoded", "representatives": reps,
+            "editable": row["data_source"] in ("encoded", "public"), "representatives": reps,
             "bids": int(row.get("bid_count") or 0), "awards": int(row.get("award_count") or 0)}
 
 
@@ -125,7 +125,7 @@ def list_suppliers():
                     "s.philgeps_reg_no, s.data_source, "
                     "(SELECT COUNT(*) FROM bids b WHERE b.supplier_id = s.supplier_id) AS bid_count, "
                     "(SELECT COUNT(*) FROM award_notices a WHERE a.supplier_id = s.supplier_id) AS award_count "
-                    "FROM suppliers s WHERE s.data_source IN ('sample', 'encoded') ORDER BY s.name, s.supplier_id")
+                    "FROM suppliers s WHERE s.data_source IN ('sample', 'encoded', 'public') ORDER BY s.name, s.supplier_id")
         rows = cur.fetchall()
         out = [_supplier_json(cur, r, g.user["role"]) for r in rows]
         # Same source of truth as the Public Portal: how many PUBLISHED awards each supplier has there.
@@ -231,13 +231,13 @@ def edit_supplier(supplier_id):
         row = cur.fetchone()
         if row is None or row["data_source"] not in CITY_SOURCES:
             raise ApiError("Supplier not found.", 404)
-        if row["data_source"] != "encoded":
+        if row["data_source"] not in ("encoded", "public"):
             raise ApiError("Sample suppliers are protected and cannot be edited. Nothing was saved.", 409,
                            code="not_editable")
         c = validate_supplier(payload)
         key = normalize_key(c["name"])
         if key != row["match_key"]:
-            same = find_supplier_by_key(cur, "encoded", key, exclude_id=supplier_id)
+            same = find_supplier_by_key(cur, row["data_source"], key, exclude_id=supplier_id)
             if same:
                 raise ValidationError({"name": f"Already registered as \"{same['name']}\"."})
         if c["tin"]:
@@ -253,3 +253,80 @@ def edit_supplier(supplier_id):
                      entity_type="supplier")
         return {"message": f"{c['name']} updated.", "supplier": _fetch_one(cur, supplier_id)}
     return _respond(tx, "supplier edit")
+
+
+def _year_param():
+    raw = (request.args.get("year") or "").strip()
+    return int(raw) if raw.isdigit() and 2000 <= int(raw) <= 2100 else None
+
+
+def _load_profile(supplier_id):
+    from supplier_profile import build_profile
+    conn = get_db_connection()
+    try:
+        cur = conn.cursor(dictionary=True, buffered=True)
+        return build_profile(cur, supplier_id, _year_param())
+    finally:
+        conn.close()
+
+
+@suppliers_bp.route("/api/suppliers/<int:supplier_id>/profile", methods=["GET"])
+@require_role(*STAFF_ROLES)
+def supplier_profile(supplier_id):
+    """Detailed supplier summary: totals, per year, every award and bid, co-bidders, indicators."""
+    try:
+        data = _load_profile(supplier_id)
+    except Exception:
+        current_app.logger.exception("Supplier profile failed")
+        return jsonify({"status": "error", "message": "Could not load the supplier profile."}), 500
+    if data is None:
+        return jsonify({"status": "error", "message": "Supplier not found."}), 404
+    return jsonify({"status": "success", "profile": data})
+
+
+@suppliers_bp.route("/api/suppliers/<int:supplier_id>/profile.xlsx", methods=["GET"])
+@require_role(*STAFF_ROLES)
+def supplier_profile_xlsx(supplier_id):
+    from flask import Response
+    from openpyxl import Workbook
+    from report_xlsx import add_sheet, workbook_bytes
+    try:
+        p = _load_profile(supplier_id)
+    except Exception:
+        current_app.logger.exception("Supplier profile export failed")
+        return jsonify({"status": "error", "message": "Could not build the supplier profile."}), 500
+    if p is None:
+        return jsonify({"status": "error", "message": "Supplier not found."}), 404
+    t = p["totals"]
+    filters = [f"Supplier: {p['name']}"] + ([f"Year: {p['year']}"] if p["year"] else [])
+    wb = Workbook()
+    summary = [["Supplier", p["name"]], ["Address", p["address"] or "-"],
+               ["PhilGEPS registration no.", p["philgepsRegNo"] or "-"],
+               ["Representatives", "; ".join(r["name"] for r in p["representatives"]) or "-"],
+               ["Bids submitted", t["bids"]], ["Awards won", t["awards"]],
+               ["Win rate (%)", t["winRate"] if t["winRate"] is not None else "-"],
+               ["Total awarded value (PHP)", t["awardedValue"]], ["Savings vs ABC of its awards (PHP)", t["savings"]],
+               ["Share of all awarded value (%)", t["shareOfAllAwards"] if t["shareOfAllAwards"] is not None else "-"],
+               ["Indicators for review", " ".join(p["flags"]) or "None"]]
+    add_sheet(wb, "Summary", "Supplier Profile", ["Item", "Value"], summary, widths=[38, 70], filters=filters,
+              first=True)
+    add_sheet(wb, "Awards", "Supplier Profile - Awards",
+              ["Reference No.", "Project Title", "Mode", "Year", "NOA No.", "Award Date", "ABC (PHP)",
+               "Contract Amount (PHP)"],
+              [[a["id"], a["title"], a["mode"], a["year"], a["noaNo"], a["awardDate"], a["abc"], a["amount"]]
+               for a in p["awards"]], money_cols=(6, 7), widths=[18, 60, 30, 8, 22, 12, 16, 18], filters=filters,
+              totals=True, signatures=False)
+    add_sheet(wb, "Bids", "Supplier Profile - Bids",
+              ["Reference No.", "Project Title", "Mode", "Year", "Bid Amount (PHP)", "Rank", "Bids Received", "Won",
+               "Status"],
+              [[b["id"], b["title"], b["mode"], b["year"], b["amount"], b["rank"], b["bidsReceived"],
+                "Yes" if b["won"] else "No", b["status"]] for b in p["bids"]],
+              money_cols=(4,), widths=[18, 60, 30, 8, 16, 8, 10, 8, 20], filters=filters, signatures=False)
+    add_sheet(wb, "Co-bidders", "Supplier Profile - Suppliers that bid in the same procurements",
+              ["Supplier", "Times bid together", "Times they won"],
+              [[c["name"], c["times"], c["theyWon"]] for c in p["coBidders"]], widths=[50, 18, 16], filters=filters,
+              signatures=False)
+    safe = "".join(ch if ch.isalnum() else "_" for ch in p["name"])[:40]
+    return Response(workbook_bytes(wb), mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": f'attachment; filename="Supplier_Profile_{safe}.xlsx"',
+                             "Cache-Control": "no-store"})

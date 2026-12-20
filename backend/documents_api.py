@@ -64,7 +64,7 @@ SELECT d.document_id, d.doc_type, d.title, d.original_name, d.mime_type, d.size_
 FROM procurement_documents d
 JOIN procurements p ON p.procurement_id = d.procurement_id
 LEFT JOIN users u   ON u.user_id = d.uploaded_by
-WHERE d.deleted_at IS NULL AND p.data_source IN ('sample', 'encoded') AND p.archived_at IS NULL
+WHERE d.deleted_at IS NULL AND p.data_source IN ('sample', 'encoded', 'public') AND p.archived_at IS NULL
 """
 
 # The Public Portal shows a document only while its procurement is itself published (the same statuses as
@@ -268,7 +268,7 @@ def upload_document(reference):
 def _send(doc_id, public):
     sql = ("SELECT d.document_id, d.original_name, d.stored_name, d.mime_type, d.is_public FROM procurement_documents d "
            "JOIN procurements p ON p.procurement_id = d.procurement_id WHERE d.document_id = %s AND d.deleted_at IS NULL "
-           "AND p.data_source IN ('sample', 'encoded') AND p.archived_at IS NULL")
+           "AND p.data_source IN ('sample', 'encoded', 'public') AND p.archived_at IS NULL")
     try:
         rows = _read(sql + (" AND d.is_public = 1" + PUBLIC_STATUS_SQL if public else ""), [doc_id])
     except NotInstalled:

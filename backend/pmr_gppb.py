@@ -201,7 +201,7 @@ def collect(cur, fy, asof):
     """All City procurements of fiscal year `fy`, with the dates the PMR needs, plus cancelled APP lines."""
     cur.execute("SELECT p.procurement_id, p.reference_no, p.title, p.end_user_unit, p.procurement_class, p.abc, "
                 "p.status, m.name AS mode_name FROM procurements p JOIN procurement_modes m ON m.mode_id = p.mode_id "
-                "WHERE p.fiscal_year = %s AND p.data_source IN ('sample', 'encoded') AND p.archived_at IS NULL "
+                "WHERE p.fiscal_year = %s AND p.data_source IN ('sample', 'encoded', 'public') AND p.archived_at IS NULL "
                 "ORDER BY p.reference_no", (fy,))
     procs = cur.fetchall()
     ids = [p["procurement_id"] for p in procs]

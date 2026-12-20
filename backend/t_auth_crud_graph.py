@@ -299,8 +299,9 @@ check("new record is in the graph data, as 'encoded'", ref in GRAPH["refs"] and 
       GRAPH)
 check("new record is in the registry list", any(p["id"] == ref for p in sec.get("/api/procurements").get_json()["procurements"]))
 g = sec.get("/api/graph/sample").get_json()
-check("GET /api/graph/sample includes it (sources sample+encoded)",
-      ref in [p["id"] for p in g.get("procurements", [])] and g.get("dataSources") == ["sample", "encoded"], g.get("dataSources"))
+check("GET /api/graph/sample includes it (sources sample+encoded+public)",
+      ref in [p["id"] for p in g.get("procurements", [])] and g.get("dataSources") == ["sample", "encoded", "public"],
+      g.get("dataSources"))
 
 r = sec.get(f"/api/procurements/{ref}")
 detail = r.get_json()
