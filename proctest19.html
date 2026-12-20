@@ -507,7 +507,7 @@
                 <div class="ds-sub text-[10px] text-gray-500">Super Admin &bull; check the graph database</div>
               </button>
               <div class="ml-auto text-[11px] text-gray-600 flex flex-wrap items-center gap-x-3 gap-y-1">
-                <div id="kg-sample-desc"><button type="button" onclick="window.workspaceManager.exportGraphImage()" class="underline font-semibold hover:text-[#A60E0D] cursor-pointer mr-3"><i class="fa-solid fa-image mr-1"></i>Export graph image (PNG)</button><button type="button" onclick="window.workspaceManager.downloadReport('/api/reports/graph.xlsx', {})" class="underline font-semibold hover:text-[#A60E0D] cursor-pointer mr-3"><i class="fa-solid fa-file-excel mr-1"></i>Export graph report (Excel)</button><button type="button" onclick="window.workspaceManager.exportSampleGraph()" class="underline font-semibold hover:text-[#A60E0D] cursor-pointer"><i class="fa-solid fa-file-csv mr-1"></i>Export these records (CSV)</button></div>
+                <div id="kg-sample-desc"><button type="button" onclick="window.workspaceManager.exportGraphImage()" class="underline font-semibold hover:text-[#A60E0D] cursor-pointer mr-3"><i class="fa-solid fa-image mr-1"></i>Export graph image (PNG)</button><span class="inline-flex items-center gap-1 mr-2"><select id="kgx-year" class="border border-gray-300 rounded px-1 py-0.5 text-[11px] bg-white"><option value="">All years</option></select><input id="kgx-supplier" list="rf-supplier-list" placeholder="Supplier (optional)" class="border border-gray-300 rounded px-1 py-0.5 text-[11px] w-40" /></span><button type="button" onclick="window.workspaceManager.downloadReport('/api/reports/graph.xlsx', {year: document.getElementById('kgx-year').value, supplier: document.getElementById('kgx-supplier').value.trim()})" class="underline font-semibold hover:text-[#A60E0D] cursor-pointer mr-3"><i class="fa-solid fa-file-excel mr-1"></i>Export graph report (Excel)</button><button type="button" onclick="window.workspaceManager.exportSampleGraph()" class="underline font-semibold hover:text-[#A60E0D] cursor-pointer"><i class="fa-solid fa-file-csv mr-1"></i>Export these records (CSV)</button></div>
                 <div id="kg-neo4j-desc" class="hidden"><span id="kg-neo4j-synced" class="font-semibold text-emerald-900">Last sync: not loaded</span>
                   <button type="button" onclick="window.workspaceManager.loadNeo4jGraph()" class="ml-2 underline font-semibold hover:text-[#A60E0D] cursor-pointer">Reload snapshot</button>
                   <button type="button" onclick="window.workspaceManager.exportNeo4jGraph()" class="ml-2 underline font-semibold hover:text-[#A60E0D] cursor-pointer">Export Neo4j Graph (CSV)</button></div>
@@ -3180,7 +3180,7 @@
         if (pageId === 'reports') { this.loadDocumentLibrary(); const a = document.getElementById('gppb-asof'); if (a && !a.value) a.value = todayISO(); }
         if (pageId === 'app') this.loadApp();
         if (pageId === 'suppliers') this.loadSuppliers();
-        if (pageId === 'reports') this.loadReportFilters();
+        if (pageId === 'reports' || pageId === 'network') this.loadReportFilters();
         if (pageId === 'procurement' && this.roleKey === 'secretariat') this.loadApprovedAppLines();
         if (!opts.fromHistory) {
           const url = location.pathname + location.search + '#' + pageId;
@@ -6329,7 +6329,7 @@
           if (!res.ok || d.status !== 'success') return;
           const fill = (id, list, first) => { const e = document.getElementById(id); if (!e) return; const keep = e.value;
             e.innerHTML = `<option value="">${first}</option>` + list.map(x => `<option value="${esc(x)}">${esc(x)}</option>`).join(''); e.value = keep; };
-          fill('rf-year', d.years, 'All years'); fill('rf-mode', d.modes, 'All modes'); fill('rf-category', d.categories, 'All'); fill('rf-status', d.statuses, 'All');
+          fill('rf-year', d.years, 'All years'); fill('kgx-year', d.years, 'All years'); fill('rf-mode', d.modes, 'All modes'); fill('rf-category', d.categories, 'All'); fill('rf-status', d.statuses, 'All');
           const dl = document.getElementById('rf-supplier-list');
           if (dl) dl.innerHTML = d.suppliers.map(x => `<option value="${esc(x)}"></option>`).join('');
         } catch (e) { /* filters stay at "All" */ }
