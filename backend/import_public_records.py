@@ -198,14 +198,19 @@ def import_rows(cur, rows, entity_id):
                     "submission_deadline, bids_received, posted_by) VALUES (%s, %s, %s, %s, %s, NULL, NULL)",
                     (pid, "ITB" if competitive else "RFQ", ref, published, closing))
         notice_id = cur.lastrowid
+        bid_of = {}
         for lot, a in enumerate(awards, start=1):
             before = len(sups)
             sid = _ensure_supplier(cur, str(a["Awardee"]).strip()[:255], sups)
             stats["suppliers"] += len(sups) - before
             amount = _money(a["Contract Amount (PHP)"])
-            cur.execute("INSERT INTO bids (procurement_id, notice_id, supplier_id, bid_amount, rank_no, recorded_by) "
-                        "VALUES (%s, %s, %s, %s, 1, NULL)", (pid, notice_id, sid, amount))
-            bid_id = cur.lastrowid
+            if sid in bid_of:    # same supplier won another lot: one bid per supplier per notice (uq_bids_supplier_per_notice)
+                bid_id = bid_of[sid]
+                cur.execute("UPDATE bids SET bid_amount = bid_amount + %s WHERE bid_id = %s", (amount, bid_id))
+            else:
+                cur.execute("INSERT INTO bids (procurement_id, notice_id, supplier_id, bid_amount, rank_no, recorded_by) "
+                            "VALUES (%s, %s, %s, %s, 1, NULL)", (pid, notice_id, sid, amount))
+                bid_id = bid_of[sid] = cur.lastrowid
             cur.execute("INSERT INTO award_notices (procurement_id, supplier_id, contract_id, bid_id, resolution_id, "
                         "notice_no, bid_reference_no, award_date, published_date, awarded_amount, award_basis, "
                         "mode_as_recorded, lot_no, lot_description, lot_quantity, certified_by_person_id, "
@@ -260,6 +265,7 @@ def main():
         row = cur.fetchone()
         if not row:
             sys.exit("Set the City (home procuring entity) in System Administration first. Nothing was changed.")
+        conn.commit()    # end the read transaction the SELECTs above opened (autocommit is off)
         conn.start_transaction()
         stats = import_rows(cur, rows, int(row[0]))
         if args.dry_run:

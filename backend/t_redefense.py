@@ -119,7 +119,7 @@ CREATE TABLE bid_notices (notice_id INTEGER PRIMARY KEY, procurement_id INTEGER,
 CREATE TABLE suppliers (supplier_id INTEGER PRIMARY KEY, name TEXT, match_key TEXT, address TEXT NOT NULL,
   city TEXT NOT NULL, province TEXT NOT NULL, tin TEXT, philgeps_reg_no TEXT, data_source TEXT, verified_same_as_id INTEGER);
 CREATE TABLE bids (bid_id INTEGER PRIMARY KEY, procurement_id INTEGER, supplier_id INTEGER, notice_id INTEGER,
-  bid_amount NUMERIC, rank_no INTEGER, recorded_by INTEGER);
+  bid_amount NUMERIC, rank_no INTEGER, recorded_by INTEGER, UNIQUE (notice_id, supplier_id));
 CREATE TABLE bac_resolutions (resolution_id INTEGER PRIMARY KEY, procurement_id INTEGER, resolution_no TEXT UNIQUE,
   recommendation TEXT, recommended_bid_id INTEGER, post_qualification_done INTEGER, resolution_date DATE, logged_by INTEGER);
 CREATE TABLE contracts (contract_id INTEGER PRIMARY KEY, contract_no TEXT UNIQUE, contract_date DATE);
@@ -309,6 +309,13 @@ check("bids received stays unknown", q("SELECT COUNT(*) FROM bid_notices WHERE p
 stats2 = ipr.import_rows(cur, ROWS, 1)
 conn.commit()
 check("re-run skips existing notices", stats2["procurements"] == 0 and stats2["skipped_existing"] == 5, stats2)
+two = [dict(ROWS[1], **{"PhilGEPS Bid Ref. No.": "2001", "Contract Amount (PHP)": 100000}),
+       dict(ROWS[1], **{"PhilGEPS Bid Ref. No.": "2001", "Contract Amount (PHP)": 250000})]
+stats3 = ipr.import_rows(cur, two, 1)
+check("same supplier winning 2 lots: 1 bid (summed), 2 awards",
+      tuple(cur.execute("SELECT COUNT(*), SUM(bid_amount) FROM bids b JOIN bid_notices n ON n.notice_id=b.notice_id "
+        "WHERE n.philgeps_ref='2001'") or cur.fetchone()) == (1, 350000) and stats3["awards"] == 2, stats3)
+conn.rollback()    # keep the later checks on the original 5 notices
 bad = [dict(ROWS[0], **{"PhilGEPS Bid Ref. No.": "9", "ABC (PHP)": None})]
 try:
     ipr.import_rows(cur, bad, 1)
