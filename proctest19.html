@@ -231,82 +231,90 @@
       <main class="flex-1 min-w-0 md:ml-64 p-4 sm:p-6 min-h-[calc(100vh-4rem)] bg-gray-50">
 
         <!-- ==================== PAGE: DASHBOARD ==================== -->
-        <section id="page-dashboard" class="page-view space-y-6">
+        <section id="page-dashboard" class="page-view space-y-5">
           <div class="flex flex-col md:flex-row justify-between items-start md:items-center border-b border-gray-200 pb-4 gap-3">
             <div class="min-w-0">
               <h2 class="text-xl sm:text-2xl font-bold tracking-tight text-gray-900">Procurement Monitoring Overview</h2>
+              <p class="text-[11px] text-gray-500 mt-0.5" id="dash-fy">Loading figures...</p>
             </div>
-            <button type="button" onclick="window.workspaceManager.loadDashboard()" title="Reload the figures" class="text-xs bg-white border border-gray-200 hover:bg-gray-50 px-3 py-1.5 rounded-lg text-gray-600 shadow-sm flex items-center gap-2 whitespace-nowrap cursor-pointer">
-              <i class="fa-solid fa-calendar-days text-[#A60E0D]"></i><span id="dash-fy">Loading figures...</span><i class="fa-solid fa-rotate-right text-gray-400"></i>
-            </button>
+            <div class="flex flex-wrap items-center gap-2">
+              <label class="text-[11px] text-gray-600 font-semibold">Year
+                <select id="dash-year" onchange="window.workspaceManager.loadDashboard()" class="ml-1 border border-gray-300 rounded-lg px-2 py-1.5 bg-white text-xs focus:outline-none focus:border-[#A60E0D]"><option value="">All years</option></select>
+              </label>
+              <button type="button" onclick="window.workspaceManager.loadDashboard()" title="Reload the figures" class="text-xs bg-white border border-gray-200 hover:bg-gray-50 px-3 py-1.5 rounded-lg text-gray-600 shadow-sm cursor-pointer"><i class="fa-solid fa-rotate-right"></i></button>
+              <button type="button" onclick="window.workspaceManager.downloadReport('/api/reports/dashboard.xlsx', {year: document.getElementById('dash-year').value})" class="text-xs bg-[#A60E0D] hover:bg-[#8a0b0a] text-[#F2E503] font-bold px-3 py-1.5 rounded-lg cursor-pointer"><i class="fa-solid fa-file-excel mr-1"></i>Export dashboard</button>
+            </div>
           </div>
 
           <!-- KPI Cards (computed: GET /api/dashboard) -->
           <div id="dash-kpis" class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4"></div>
 
-          <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            <div class="lg:col-span-2 space-y-6 min-w-0">
-              <div class="bg-white border border-gray-200 p-5 rounded-xl shadow-sm">
-                <div class="flex flex-wrap justify-between items-center gap-2 mb-4">
-                  <h3 class="text-xs font-bold uppercase tracking-wider text-gray-700"><i class="fa-solid fa-diagram-project mr-2 text-[#A60E0D]"></i>Projects by Procurement Stage</h3>
-                  <span class="text-[11px] text-gray-500">RA 9184 / RA 12009 lifecycle</span>
-                </div>
-                <div id="dash-stages" class="space-y-2"></div>
-              </div>
+          <!-- One panel at a time: less clutter -->
+          <div class="flex gap-1 border-b border-gray-200 overflow-x-auto" role="tablist">
+            <button type="button" data-dash-tab="review" onclick="window.workspaceManager.switchDashTab('review')" class="dash-tab px-3 py-2 text-xs font-bold border-b-2 whitespace-nowrap cursor-pointer"><i class="fa-solid fa-flag mr-1"></i>For Review</button>
+            <button type="button" data-dash-tab="progress" onclick="window.workspaceManager.switchDashTab('progress')" class="dash-tab px-3 py-2 text-xs font-bold border-b-2 whitespace-nowrap cursor-pointer"><i class="fa-solid fa-stopwatch mr-1"></i>Progress &amp; Timeliness</button>
+            <button type="button" data-dash-tab="suppliers" onclick="window.workspaceManager.switchDashTab('suppliers')" class="dash-tab px-3 py-2 text-xs font-bold border-b-2 whitespace-nowrap cursor-pointer"><i class="fa-solid fa-ranking-star mr-1"></i>Suppliers &amp; Awards</button>
+            <button type="button" data-dash-tab="records" onclick="window.workspaceManager.switchDashTab('records')" class="dash-tab px-3 py-2 text-xs font-bold border-b-2 whitespace-nowrap cursor-pointer"><i class="fa-solid fa-clipboard-check mr-1"></i>Records to Complete</button>
+          </div>
 
-              <div class="bg-white border border-gray-200 p-5 rounded-xl shadow-sm">
-                <div class="flex flex-wrap justify-between items-center gap-2 mb-1">
-                  <h3 class="text-xs font-bold uppercase tracking-wider text-gray-700"><i class="fa-solid fa-stopwatch mr-2 text-[#A60E0D]"></i>Timeliness &amp; Follow-up</h3>
-                  <span id="dash-rules" class="text-[10px] text-gray-500"></span>
-                </div>
-                <p class="text-[10px] text-gray-400 mb-3">Average days between recorded steps. Follow-up items use the system's monitoring thresholds (set by the Super Admin), not the statutory periods.</p>
-                <div id="dash-timeliness" class="grid grid-cols-2 sm:grid-cols-5 gap-2"></div>
-                <div id="dash-followup" class="mt-4 space-y-2"></div>
-              </div>
-
-              <div class="bg-white border border-gray-200 p-5 rounded-xl shadow-sm">
-                <div class="flex flex-wrap justify-between items-center gap-2 mb-1">
-                  <h3 class="text-xs font-bold uppercase tracking-wider text-gray-700"><i class="fa-solid fa-ranking-star mr-2 text-[#A60E0D]"></i>Supplier Concentration</h3>
-                  <span id="dash-hhi" class="text-[10px] text-gray-500"></span>
-                </div>
-                <p class="text-[10px] text-gray-400 mb-3">Share of the total awarded value per supplier.</p>
-                <div id="dash-suppliers" class="space-y-2"></div>
-              </div>
-
-              <div class="bg-white border border-gray-200 p-5 rounded-xl shadow-sm">
-                <h3 class="text-xs font-bold uppercase tracking-wider text-gray-700 mb-1"><i class="fa-solid fa-chart-column mr-2 text-[#A60E0D]"></i>Awards per Month</h3>
-                <p class="text-[10px] text-gray-400 mb-3">Value of Notices of Award by award date.</p>
-                <div id="dash-monthly"></div>
-              </div>
+          <div data-dash-panel="review" class="dash-panel grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <div class="lg:col-span-2 bg-white border border-gray-200 p-5 rounded-xl shadow-sm min-w-0">
+              <h3 class="text-xs font-bold uppercase tracking-wider text-gray-700 mb-1"><i class="fa-solid fa-flag mr-1.5 text-amber-600"></i>Indicators for Review</h3>
+              <p class="text-[10px] text-gray-400 mb-3">Patterns computed from the records (single bid, award not to the lowest bid, high supplier share, bidders sharing a representative). Click an item to open its full details. They call for a closer look; they are not findings of wrongdoing.</p>
+              <ul id="dash-flags" class="space-y-2"></ul>
             </div>
+            <div class="bg-white border border-gray-200 p-5 rounded-xl shadow-sm min-w-0">
+              <h3 class="text-xs font-bold uppercase tracking-wider text-gray-700 mb-3"><i class="fa-solid fa-hourglass-half mr-1.5 text-[#A60E0D]"></i>Bidding Closing Soon</h3>
+              <ul id="dash-closing" class="space-y-2"></ul>
+            </div>
+          </div>
 
-            <!-- Right Column -->
-            <div class="space-y-6 min-w-0">
-              <div class="bg-white border border-gray-200 p-5 rounded-xl shadow-sm">
-                <h4 class="text-xs font-bold uppercase tracking-wider text-gray-700 mb-1"><i class="fa-solid fa-flag mr-1.5 text-amber-600"></i>Indicators for Review</h4>
-                <p class="text-[10px] text-gray-400 mb-3">Patterns computed from the records (single bid, award not to the lowest bid, high supplier share, bidders sharing a representative). They call for a closer look; they are not findings of wrongdoing.</p>
-                <ul id="dash-flags" class="space-y-2"></ul>
+          <div data-dash-panel="progress" class="dash-panel hidden grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div class="bg-white border border-gray-200 p-5 rounded-xl shadow-sm min-w-0">
+              <div class="flex flex-wrap justify-between items-center gap-2 mb-4">
+                <h3 class="text-xs font-bold uppercase tracking-wider text-gray-700"><i class="fa-solid fa-diagram-project mr-2 text-[#A60E0D]"></i>Projects by Procurement Stage</h3>
+                <span class="text-[11px] text-gray-500">RA 9184 / RA 12009 lifecycle</span>
               </div>
+              <div id="dash-stages" class="space-y-2"></div>
+            </div>
+            <div class="bg-white border border-gray-200 p-5 rounded-xl shadow-sm min-w-0">
+              <div class="flex flex-wrap justify-between items-center gap-2 mb-1">
+                <h3 class="text-xs font-bold uppercase tracking-wider text-gray-700"><i class="fa-solid fa-stopwatch mr-2 text-[#A60E0D]"></i>Timeliness &amp; Follow-up</h3>
+                <span id="dash-rules" class="text-[10px] text-gray-500"></span>
+              </div>
+              <p class="text-[10px] text-gray-400 mb-3">Average days between recorded steps. Follow-up items use the system's monitoring thresholds (set by the Super Admin), not the statutory periods. Imported public records are not followed up.</p>
+              <div id="dash-timeliness" class="grid grid-cols-2 sm:grid-cols-3 gap-2"></div>
+              <div id="dash-followup" class="mt-4 space-y-2"></div>
+            </div>
+          </div>
 
-              <div class="bg-white border border-gray-200 p-5 rounded-xl shadow-sm">
-                <h4 class="text-xs font-bold uppercase tracking-wider text-gray-700 mb-1"><i class="fa-solid fa-clipboard-check mr-1.5 text-[#A60E0D]"></i>Missing Records &amp; Documents</h4>
-                <p class="text-[10px] text-gray-400 mb-4">What still has to be recorded or uploaded, and for which projects.</p>
-                <div id="dash-health" class="space-y-4"></div>
+          <div data-dash-panel="suppliers" class="dash-panel hidden grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div class="bg-white border border-gray-200 p-5 rounded-xl shadow-sm min-w-0">
+              <div class="flex flex-wrap justify-between items-center gap-2 mb-1">
+                <h3 class="text-xs font-bold uppercase tracking-wider text-gray-700"><i class="fa-solid fa-ranking-star mr-2 text-[#A60E0D]"></i>Supplier Concentration</h3>
+                <span id="dash-hhi" class="text-[10px] text-gray-500"></span>
               </div>
+              <p class="text-[10px] text-gray-400 mb-3">Share of the total awarded value per supplier. Click a supplier to open its profile.</p>
+              <div id="dash-suppliers" class="space-y-2"></div>
+            </div>
+            <div class="bg-white border border-gray-200 p-5 rounded-xl shadow-sm min-w-0">
+              <h3 class="text-xs font-bold uppercase tracking-wider text-gray-700 mb-1"><i class="fa-solid fa-chart-column mr-2 text-[#A60E0D]"></i>Awards per Month</h3>
+              <p class="text-[10px] text-gray-400 mb-3">Value of Notices of Award by award date.</p>
+              <div id="dash-monthly"></div>
+            </div>
+          </div>
 
-              <div class="bg-white border border-gray-200 p-5 rounded-xl shadow-sm">
-                <h4 class="text-xs font-bold uppercase tracking-wider text-gray-700 mb-3"><i class="fa-solid fa-hourglass-half mr-1.5 text-[#A60E0D]"></i>Bidding Closing Soon</h4>
-                <ul id="dash-closing" class="space-y-2"></ul>
-              </div>
-
-              <div class="bg-white border border-gray-200 p-5 rounded-xl shadow-sm">
-                <div class="flex flex-wrap justify-between items-center gap-2 mb-3">
-                  <h4 class="text-xs font-bold uppercase tracking-wider text-gray-700"><i class="fa-solid fa-shield-halved mr-1.5 text-[#A60E0D]"></i>Recent Activity</h4>
-                </div>
-                <div id="dash-recent" class="space-y-3.5 border-l-2 border-gray-200 pl-3.5 ml-1.5"></div>
-                <div id="activity-log" class="hidden"></div>
-                <p class="text-[10px] text-gray-400 mt-3">Latest entries of the database activity log. The full log can be exported under Reports.</p>
-              </div>
+          <div data-dash-panel="records" class="dash-panel hidden grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div class="bg-white border border-gray-200 p-5 rounded-xl shadow-sm min-w-0">
+              <h3 class="text-xs font-bold uppercase tracking-wider text-gray-700 mb-1"><i class="fa-solid fa-clipboard-check mr-1.5 text-[#A60E0D]"></i>Missing Records &amp; Documents</h3>
+              <p class="text-[10px] text-gray-400 mb-4">What still has to be recorded or uploaded, and for which projects.</p>
+              <div id="dash-health" class="space-y-4"></div>
+            </div>
+            <div class="bg-white border border-gray-200 p-5 rounded-xl shadow-sm min-w-0">
+              <h3 class="text-xs font-bold uppercase tracking-wider text-gray-700 mb-3"><i class="fa-solid fa-shield-halved mr-1.5 text-[#A60E0D]"></i>Recent Activity</h3>
+              <div id="dash-recent" class="space-y-3.5 border-l-2 border-gray-200 pl-3.5 ml-1.5"></div>
+              <div id="activity-log" class="hidden"></div>
+              <p class="text-[10px] text-gray-400 mt-3">Latest entries of the database activity log. The full log can be exported under Reports.</p>
             </div>
           </div>
         </section>
@@ -499,7 +507,7 @@
                 <div class="ds-sub text-[10px] text-gray-500">Super Admin &bull; check the graph database</div>
               </button>
               <div class="ml-auto text-[11px] text-gray-600 flex flex-wrap items-center gap-x-3 gap-y-1">
-                <div id="kg-sample-desc"><button type="button" onclick="window.workspaceManager.exportSampleGraph()" class="underline font-semibold hover:text-[#A60E0D] cursor-pointer"><i class="fa-solid fa-file-csv mr-1"></i>Export these records (CSV)</button></div>
+                <div id="kg-sample-desc"><button type="button" onclick="window.workspaceManager.exportGraphImage()" class="underline font-semibold hover:text-[#A60E0D] cursor-pointer mr-3"><i class="fa-solid fa-image mr-1"></i>Export graph image (PNG)</button><span class="inline-flex items-center gap-1 mr-2"><select id="kgx-year" class="border border-gray-300 rounded px-1 py-0.5 text-[11px] bg-white"><option value="">All years</option></select><input id="kgx-supplier" list="rf-supplier-list" placeholder="Supplier (optional)" class="border border-gray-300 rounded px-1 py-0.5 text-[11px] w-40" /></span><button type="button" onclick="window.workspaceManager.downloadReport('/api/reports/graph.xlsx', {year: document.getElementById('kgx-year').value, supplier: document.getElementById('kgx-supplier').value.trim()})" class="underline font-semibold hover:text-[#A60E0D] cursor-pointer mr-3"><i class="fa-solid fa-file-excel mr-1"></i>Export graph report (Excel)</button><button type="button" onclick="window.workspaceManager.exportSampleGraph()" class="underline font-semibold hover:text-[#A60E0D] cursor-pointer"><i class="fa-solid fa-file-csv mr-1"></i>Export these records (CSV)</button></div>
                 <div id="kg-neo4j-desc" class="hidden"><span id="kg-neo4j-synced" class="font-semibold text-emerald-900">Last sync: not loaded</span>
                   <button type="button" onclick="window.workspaceManager.loadNeo4jGraph()" class="ml-2 underline font-semibold hover:text-[#A60E0D] cursor-pointer">Reload snapshot</button>
                   <button type="button" onclick="window.workspaceManager.exportNeo4jGraph()" class="ml-2 underline font-semibold hover:text-[#A60E0D] cursor-pointer">Export Neo4j Graph (CSV)</button></div>
@@ -735,6 +743,19 @@
           <div class="border-b border-gray-200 pb-4">
             <h2 class="text-xl sm:text-2xl font-bold text-gray-900">Reports &amp; Exports</h2>
           </div>
+          <!-- Filters for the exports below (PMR, supplier summary, knowledge graph) -->
+          <div class="bg-white border border-gray-200 rounded-xl p-4 shadow-sm">
+            <div class="flex flex-wrap items-end gap-3">
+              <div class="text-xs font-bold uppercase tracking-wider text-gray-700 mr-1 self-center"><i class="fa-solid fa-filter mr-1.5 text-[#A60E0D]"></i>Export filters</div>
+              <label class="text-[10px] font-bold uppercase text-gray-500">Year<select id="rf-year" class="block mt-1 border border-gray-300 rounded-lg px-2 py-1.5 bg-white text-xs"><option value="">All years</option></select></label>
+              <label class="text-[10px] font-bold uppercase text-gray-500">Supplier<input id="rf-supplier" list="rf-supplier-list" placeholder="Any supplier" class="block mt-1 w-52 border border-gray-300 rounded-lg px-2 py-1.5 bg-white text-xs normal-case font-normal" /><datalist id="rf-supplier-list"></datalist></label>
+              <label class="text-[10px] font-bold uppercase text-gray-500">Mode<select id="rf-mode" class="block mt-1 border border-gray-300 rounded-lg px-2 py-1.5 bg-white text-xs max-w-[220px]"><option value="">All modes</option></select></label>
+              <label class="text-[10px] font-bold uppercase text-gray-500">Class<select id="rf-category" class="block mt-1 border border-gray-300 rounded-lg px-2 py-1.5 bg-white text-xs"><option value="">All</option></select></label>
+              <label class="text-[10px] font-bold uppercase text-gray-500">Status<select id="rf-status" class="block mt-1 border border-gray-300 rounded-lg px-2 py-1.5 bg-white text-xs"><option value="">All</option></select></label>
+              <button type="button" onclick="window.workspaceManager.clearReportFilters()" class="text-[11px] underline text-gray-600 hover:text-[#A60E0D] cursor-pointer self-center">Clear</button>
+            </div>
+            <p class="text-[10px] text-gray-400 mt-2">Excel and PDF reports carry the official City of Santa Rosa BAC header, the filters used, and signature lines.</p>
+          </div>
           <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5">
             <div class="bg-white border border-gray-200 rounded-xl p-5 shadow-sm flex flex-col justify-between gap-4">
               <div>
@@ -762,9 +783,10 @@
             <div class="bg-white border border-gray-200 rounded-xl p-5 shadow-sm flex flex-col justify-between gap-4">
               <div>
                 <div class="w-9 h-9 rounded-lg bg-blue-50 border border-blue-200 flex items-center justify-center text-blue-700 mb-3"><i class="fa-solid fa-table-cells"></i></div>
-                <h3 class="font-bold text-sm text-gray-800">Supplier Contract Frequency</h3>
-                <p class="text-xs text-gray-500 mt-1">Bids and awards per supplier in the City registry, with total awarded value.</p>
+                <h3 class="font-bold text-sm text-gray-800">Detailed Summary of Suppliers</h3>
+                <p class="text-xs text-gray-500 mt-1">Per supplier: bids, awards, win rate, total awarded value, share and savings. Open one supplier's full profile from the Suppliers page.</p>
               </div>
+              <button type="button" onclick="window.workspaceManager.downloadReport('/api/reports/suppliers.xlsx', window.workspaceManager.reportFilters())" class="bg-[#A60E0D] hover:bg-[#8a0b0a] text-[#F2E503] text-xs font-bold py-2.5 rounded-lg cursor-pointer transition"><i class="fa-solid fa-file-excel mr-1"></i>Excel (formatted)</button>
               <button type="button" onclick="window.workspaceManager.exportSupplierMatrix()" class="bg-gray-900 hover:bg-black text-white text-xs font-bold py-2.5 rounded-lg cursor-pointer transition">Export Matrix (CSV)</button>
             </div>
             <div class="bg-white border border-gray-200 rounded-xl p-5 shadow-sm flex flex-col justify-between gap-4">
@@ -773,6 +795,7 @@
                 <h3 class="font-bold text-sm text-gray-800">City Knowledge Graph Extract</h3>
                 <p class="text-xs text-gray-500 mt-1">Every City record in the knowledge graph (procurements, bids, resolutions, awards, contracts, suppliers) and how they are linked, for checking or archiving.</p>
               </div>
+              <button type="button" onclick="window.workspaceManager.downloadReport('/api/reports/graph.xlsx', window.workspaceManager.reportFilters())" class="bg-[#A60E0D] hover:bg-[#8a0b0a] text-[#F2E503] text-xs font-bold py-2.5 rounded-lg cursor-pointer transition"><i class="fa-solid fa-file-excel mr-1"></i>Excel (formatted)</button>
               <button type="button" onclick="window.workspaceManager.exportCityGraph()" class="bg-gray-900 hover:bg-black text-white text-xs font-bold py-2.5 rounded-lg cursor-pointer transition">Export Graph (CSV)</button>
             </div>
             <div class="bg-white border border-gray-200 rounded-xl p-5 shadow-sm flex flex-col justify-between gap-4">
@@ -1622,11 +1645,11 @@
         dataSources: (data && Array.isArray(data.dataSources)) ? data.dataSources : ['sample'],
         recordLabel: r => r,
         sourceHeading: 'Sample procurements',
-        mergedBadge: k => 'In ' + k + ' sample procurements',
+        mergedBadge: k => 'In ' + k + ' procurements',
         recordedTag: 'Recorded in the sample records',
         recordedText: 'Read directly from the sample records in the database (procurements, bids, BAC resolutions, award notices, suppliers).',
-        overviewIntro: 'Click any node or relationship to inspect it. Every node is one sample database record (' + label + '). Nodes with a gold badge take part in more than one sample procurement.',
-        mergedHeading: 'Entities in more than one sample procurement',
+        overviewIntro: 'Click any node or relationship to inspect it. Every node is one database record (' + label + '). Nodes with a gold badge take part in more than one procurement.',
+        mergedHeading: 'Entities in more than one procurement',
         overviewNote: 'Sample nodes are keyed by database record IDs. Suppliers are never merged by name, and sample records are never combined with any other data source.',
         inspectorSource: 'Source: ' + label + ' (data_source = ' + ((data && data.dataSources) || ['sample']).join(' + ') + ')',
         nodeBadge: '<span class="demo-pill">' + esc(label) + '</span>',
@@ -1637,9 +1660,9 @@
     }
 
     // City graph data sources accepted by the page (same list as backend graph_api.GRAPH_SOURCES).
-    const CITY_GRAPH_SOURCES = ['sample', 'encoded'];
+    const CITY_GRAPH_SOURCES = ['sample', 'encoded', 'public'];
     const cityGraphSourcesOk = list => Array.isArray(list) && list.length > 0 && list.every(x => CITY_GRAPH_SOURCES.includes(x));
-    const SOURCE_NAMES = { sample: 'Sample Data', encoded: 'Encoded Records' };
+    const SOURCE_NAMES = { sample: 'Sample Data', encoded: 'Encoded Records', public: 'Public Records (PhilGEPS)' };
     const sourceText = list => (Array.isArray(list) && list.length ? list : ['sample']).map(x => x + ' (' + (SOURCE_NAMES[x] || x) + ')').join(', ');
 
     function buildSampleCityGraph(data) {
@@ -3157,6 +3180,7 @@
         if (pageId === 'reports') { this.loadDocumentLibrary(); const a = document.getElementById('gppb-asof'); if (a && !a.value) a.value = todayISO(); }
         if (pageId === 'app') this.loadApp();
         if (pageId === 'suppliers') this.loadSuppliers();
+        if (pageId === 'reports' || pageId === 'network') this.loadReportFilters();
         if (pageId === 'procurement' && this.roleKey === 'secretariat') this.loadApprovedAppLines();
         if (!opts.fromHistory) {
           const url = location.pathname + location.search + '#' + pageId;
@@ -3918,11 +3942,11 @@
         } else if (sample) {
           const count = t => KG.nodes.filter(n => n.type === t).length;
           document.getElementById('kg-ingest').innerHTML = `<span class="demo-pill">${esc(M.dataLabel)}</span>` + (KG.nodes.length ? [
-            ['fa-file-lines', count('Project') + ' sample procurements'],
-            ['fa-truck-ramp-box', count('Supplier') + ' sample suppliers'],
-            ['fa-circle-nodes', KG.nodes.length + ' sample nodes'],
-            ['fa-arrow-right-arrow-left', recorded + ' recorded relationships (sample)'],
-            ['fa-wand-magic-sparkles', inferred + ' inferred links (sample)']
+            ['fa-file-lines', count('Project') + ' procurements'],
+            ['fa-truck-ramp-box', count('Supplier') + ' suppliers'],
+            ['fa-circle-nodes', KG.nodes.length + ' nodes'],
+            ['fa-arrow-right-arrow-left', recorded + ' recorded relationships'],
+            ['fa-wand-magic-sparkles', inferred + ' inferred links']
           ].map(chip).join('') : '');
         } else {
           document.getElementById('kg-ingest').innerHTML = [
@@ -4063,6 +4087,45 @@
 
       // CSV extract of the Sample City Graph, labelled as sample data (separate from the PhilGEPS reference extract).
       // Reports page: City records graph (loads it first if the graph page was never opened)
+      // The graph exactly as shown (current view, zoom and layout) saved as a PNG with a title band.
+      exportGraphImage() {
+        const src = document.getElementById('kg-svg');
+        if (!src || !src.querySelector('*')) { this.showToast('Open the graph first.', 'warn'); return; }
+        const box = src.getBoundingClientRect();
+        const w = Math.max(400, Math.round(box.width)), h = Math.max(300, Math.round(box.height));
+        const clone = src.cloneNode(true);
+        const props = ['fill', 'fill-opacity', 'stroke', 'stroke-width', 'stroke-opacity', 'stroke-dasharray', 'opacity', 'font-size', 'font-weight', 'font-family', 'display', 'visibility', 'text-anchor', 'dominant-baseline'];
+        const a = src.querySelectorAll('*'), b = clone.querySelectorAll('*');
+        a.forEach((el, i) => { const cs = getComputedStyle(el); b[i].setAttribute('style', props.map(k => k + ':' + cs.getPropertyValue(k)).join(';')); });
+        clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+        clone.setAttribute('width', w); clone.setAttribute('height', h);
+        const url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(clone)], { type: 'image/svg+xml;charset=utf-8' }));
+        const img = new Image();
+        img.onload = () => {
+          const scale = 2, band = 56;
+          const c = document.createElement('canvas');
+          c.width = w * scale; c.height = (h + band) * scale;
+          const g = c.getContext('2d');
+          g.scale(scale, scale);
+          g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h + band);
+          g.fillStyle = '#A60E0D'; g.font = 'bold 14px Arial'; g.fillText('City of Santa Rosa - Bids and Awards Committee', 14, 22);
+          g.fillStyle = '#333333'; g.font = '11px Arial';
+          g.fillText('Procurement Knowledge Graph - exported ' + new Date().toLocaleString('en-PH'), 14, 40);
+          g.drawImage(img, 0, band, w, h);
+          URL.revokeObjectURL(url);
+          c.toBlob(blob => {
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(blob);
+            link.download = 'Knowledge_Graph_SantaRosa_' + new Date().toISOString().slice(0, 10) + '.png';
+            document.body.appendChild(link); link.click(); link.remove();
+            setTimeout(() => URL.revokeObjectURL(link.href), 2000);
+            this.showToast('Graph image saved.', 'ok');
+          }, 'image/png');
+        };
+        img.onerror = () => { URL.revokeObjectURL(url); this.showToast('Could not draw the graph image.', 'error'); };
+        img.src = url;
+      }
+
       async exportCityGraph() {
         if (this._sampleState !== 'loaded') await this.loadSampleGraph();
         this.exportSampleGraph();
@@ -5883,7 +5946,7 @@
         }
         let tasks = '';
         if (key === 'secretariat' || key === 'member') {
-          const mine = this.registry.filter(r => { const a = this.actionFor(r); return a && a.fn; });
+          const mine = this.registry.filter(r => { if (r.dataSource === 'public') return false; const a = this.actionFor(r); return a && a.fn; });   // imported public history is not a to-do
           tasks = mine.length
             ? `<button type="button" onclick="window.workspaceManager.switchPage('procurement')" class="mt-2 w-full text-left flex items-center justify-between gap-2 bg-[#A60E0D]/5 border border-[#A60E0D]/20 text-[#A60E0D] rounded-lg px-2.5 py-1.5 font-semibold hover:bg-[#A60E0D]/10 cursor-pointer"><span><i class="fa-solid fa-list-check mr-1.5"></i>${mine.length} record${mine.length === 1 ? '' : 's'} waiting for you</span><i class="fa-solid fa-arrow-right text-[10px]"></i></button>`
             : '<div class="mt-2 text-[10px] text-emerald-700"><i class="fa-solid fa-circle-check mr-1"></i>Nothing is waiting for your action.</div>';
@@ -5998,11 +6061,12 @@
         this.openProjectDetails(id);
       }
 
-      async openProjectDetails(id) {
+      async openProjectDetails(id, reason) {
         const it = this.findItem(id);
-        if (!it) return;
+        if (!it) { this.showToast('Project ' + id + ' is not in the loaded records. Reload the page and try again.', 'error'); return; }
         const field = (label, value) => `<div class="min-w-0"><div class="text-[10px] font-bold uppercase tracking-wider text-gray-500">${label}</div><div class="text-xs text-gray-900 break-words mt-0.5">${value || '<span class="text-gray-400">Not recorded</span>'}</div></div>`;
         const body = `
+          ${reason ? `<div class="text-[11px] bg-amber-50 border border-amber-200 text-amber-900 rounded-lg px-3 py-2"><i class="fa-solid fa-flag mr-1"></i><b>Why this is for review:</b> ${esc(reason)}</div>` : ''}
           <div class="flex flex-wrap items-start justify-between gap-2">
             <div class="text-sm font-bold text-gray-900 leading-snug min-w-0">${esc(it.title)}</div>
             <span class="inline-block border px-2 py-0.5 rounded text-[10px] font-bold whitespace-nowrap ${STATUS_STYLE[it.status] || ''}">${esc(it.status)}</span>
@@ -6237,9 +6301,44 @@
       }
 
       /* ===== PMR as Excel (server) and print-ready PDF (browser) ===== */
+      reportFilters() {
+        const v = id => { const e = document.getElementById(id); return e ? e.value.trim() : ''; };
+        return { year: v('rf-year'), supplier: v('rf-supplier'), mode: v('rf-mode'), category: v('rf-category'), status: v('rf-status') };
+      }
+
+      reportFilterText(f) {
+        const names = { year: 'Year', supplier: 'Supplier', mode: 'Mode', category: 'Class', status: 'Status' };
+        const parts = Object.keys(names).filter(k => f[k]).map(k => names[k] + ': ' + f[k]);
+        return parts.length ? parts.join('; ') : 'No filter (all records)';
+      }
+
+      filterRecords(records, f, supplierField) {
+        return (records || []).filter(r => (!f.year || String(r.fiscalYear) === String(f.year))
+          && (!f.supplier || String(r[supplierField] || '').toLowerCase().includes(f.supplier.toLowerCase()))
+          && (!f.mode || r.mode === f.mode) && (!f.category || r.category === f.category) && (!f.status || r.status === f.status));
+      }
+
+      clearReportFilters() {
+        ['rf-year', 'rf-supplier', 'rf-mode', 'rf-category', 'rf-status'].forEach(id => { const e = document.getElementById(id); if (e) e.value = ''; });
+      }
+
+      async loadReportFilters() {
+        try {
+          const res = await fetch('/api/reports/filter-options', { credentials: 'same-origin' });
+          const d = await res.json().catch(() => ({}));
+          if (!res.ok || d.status !== 'success') return;
+          const fill = (id, list, first) => { const e = document.getElementById(id); if (!e) return; const keep = e.value;
+            e.innerHTML = `<option value="">${first}</option>` + list.map(x => `<option value="${esc(x)}">${esc(x)}</option>`).join(''); e.value = keep; };
+          fill('rf-year', d.years, 'All years'); fill('kgx-year', d.years, 'All years'); fill('rf-mode', d.modes, 'All modes'); fill('rf-category', d.categories, 'All'); fill('rf-status', d.statuses, 'All');
+          const dl = document.getElementById('rf-supplier-list');
+          if (dl) dl.innerHTML = d.suppliers.map(x => `<option value="${esc(x)}"></option>`).join('');
+        } catch (e) { /* filters stay at "All" */ }
+      }
+
       downloadPMRExcel(scope) {
         const a = document.createElement('a');
-        a.href = scope === 'public' ? '/api/public/reports/pmr.xlsx' : '/api/reports/pmr.xlsx';
+        if (scope !== 'public') { this.downloadReport('/api/reports/pmr.xlsx', this.reportFilters()); this.showToast('Preparing the PMR workbook (.xlsx)...', 'info'); return; }
+        a.href = '/api/public/reports/pmr.xlsx';
         document.body.appendChild(a); a.click(); a.remove();
         this.showToast('Preparing the PMR workbook (.xlsx)...', 'info');
       }
@@ -6249,8 +6348,11 @@
         if (!win) { this.showToast('Allow pop-ups for this site to open the print view.', 'warn'); return; }
         win.document.write('<p style="font-family:sans-serif">Loading the PMR...</p>');
         const isPublic = scope === 'public';
-        const records = await this.fetchSavedRecords(isPublic ? '/api/public/procurements' : '/api/procurements', !isPublic);
-        if (!records) { win.close(); return; }
+        const f = isPublic ? {} : this.reportFilters();
+        const all = await this.fetchSavedRecords(isPublic ? '/api/public/procurements' : '/api/procurements', !isPublic);
+        if (!all) { win.close(); return; }
+        const records = this.filterRecords(all, f, isPublic ? 'awardee' : 'bidder');
+        const fText = this.reportFilterText(f);
         const cols = isPublic
           ? [['Reference', r => r.id], ['Project Title', r => r.title], ['End-User Unit', r => r.unit], ['Mode', r => r.mode], ['ABC (PHP)', r => money(r.abc), 1], ['PhilGEPS Ref.', r => r.philgeps], ['Deadline', r => r.deadline], ['Status', r => r.status], ['Awardee', r => r.awardee], ['Contract Amount (PHP)', r => money(r.contractAmount), 1], ['NOA', r => r.noa], ['Award Date', r => r.awardDate]]
           : [['Procurement ID', r => r.id], ['Project Title', r => r.title], ['End-User Unit', r => r.unit], ['Mode', r => r.mode], ['ABC (PHP)', r => money(r.abc), 1], ['PhilGEPS Ref.', r => r.philgeps], ['Deadline', r => r.deadline], ['Bids', r => r.bids], ['Bidder / Awardee', r => r.bidder], ['Bid / Contract Amount (PHP)', r => money(r.bidAmount), 1], ['BAC Resolution', r => r.resolution], ['NOA', r => r.noa], ['Award Date', r => r.awardDate], ['Contract', r => r.contractNo], ['Status', r => r.status]];
@@ -6262,9 +6364,11 @@
           table{width:100%;border-collapse:collapse}th{background:#A60E0D;color:#fff;font-size:7.5pt;text-align:left;padding:4px;border:1px solid #7a0908}
           td{padding:3px 4px;border:1px solid #bbb;vertical-align:top}td.n{text-align:right;white-space:nowrap}tr:nth-child(even) td{background:#f6f6f6}
           thead{display:table-header-group}tr{page-break-inside:avoid}.foot{margin-top:10px;font-size:7.5pt;color:#555}
-          .sign{margin-top:28px;display:flex;gap:60px}.sign div{border-top:1px solid #333;padding-top:3px;width:220px;font-size:8pt}</style></head><body>
-          <h1>Procurement Monitoring Report${isPublic ? ' (Public Extract)' : ''}</h1>
-          <h2>Bids and Awards Committee • City of Santa Rosa, Laguna • generated ${esc(new Date().toLocaleString('en-PH'))} • ${records.length} project(s) • total ABC ₱${money(totalAbc)}</h2>
+          .sign{margin-top:28px;display:flex;gap:60px}.sign div{border-top:1px solid #333;padding-top:3px;width:220px;font-size:8pt}
+          .lh{text-align:center;line-height:1.35;margin-bottom:8px}.lh .c{font-weight:bold;font-size:12pt;color:#A60E0D}.lh .b{font-weight:bold}</style></head><body>
+          <div class="lh"><div>Republic of the Philippines</div><div>Province of Laguna</div><div class="c">CITY OF SANTA ROSA</div><div class="b">BIDS AND AWARDS COMMITTEE</div></div>
+          <h1 style="text-align:center">PROCUREMENT MONITORING REPORT${isPublic ? ' (PUBLIC EXTRACT)' : ''}</h1>
+          <h2 style="text-align:center">Generated ${esc(new Date().toLocaleString('en-PH'))} • ${records.length} project(s) • total ABC ₱${money(totalAbc)} • ${esc(fText)}</h2>
           <table><thead><tr>${cols.map(c => `<th>${esc(c[0])}</th>`).join('')}</tr></thead><tbody>
           ${records.map(r => `<tr>${cols.map(c => `<td${c[2] ? ' class="n"' : ''}>${esc(c[1](r) == null ? '' : c[1](r))}</td>`).join('')}</tr>`).join('')}
           </tbody></table>
@@ -6275,11 +6379,93 @@
       }
 
       /* ===== Executive dashboard (GET /api/dashboard, computed from the database) ===== */
+      switchDashTab(tab) {
+        this._dashTab = tab;
+        document.querySelectorAll('[data-dash-panel]').forEach(p => p.classList.toggle('hidden', p.dataset.dashPanel !== tab));
+        document.querySelectorAll('[data-dash-tab]').forEach(b => {
+          const on = b.dataset.dashTab === tab;
+          b.classList.toggle('border-[#A60E0D]', on); b.classList.toggle('text-[#A60E0D]', on);
+          b.classList.toggle('border-transparent', !on); b.classList.toggle('text-gray-500', !on);
+          b.setAttribute('aria-selected', on ? 'true' : 'false');
+        });
+      }
+
+      // An indicator for review: open the project (or the supplier) with the reason on top.
+      openFlag(i) {
+        const f = this.dashboard && this.dashboard.flags ? this.dashboard.flags[i] : null;
+        if (!f) return;
+        if (f.supplierId) { this.openSupplierProfile(f.supplierId); return; }
+        if (f.id) this.openProjectDetails(f.id, f.detail);
+      }
+
+      // Download a report (Excel) with the given filters; empty filters are left out.
+      downloadReport(url, params) {
+        const q = Object.entries(params || {}).filter(([, v]) => v !== undefined && v !== null && String(v).trim() !== '')
+          .map(([k, v]) => encodeURIComponent(k) + '=' + encodeURIComponent(String(v).trim())).join('&');
+        const a = document.createElement('a');
+        a.href = url + (q ? '?' + q : '');
+        a.rel = 'noopener';
+        document.body.appendChild(a); a.click(); a.remove();
+      }
+
+      async openSupplierProfile(id, year) {
+        if (!id) return;
+        this.openModal({ title: 'Supplier profile', subtitle: 'Loading...', wide: true, hideCancel: true, confirmText: 'Close', onConfirm: () => true,
+          body: '<div id="sp-body" class="text-xs text-gray-500">Loading the supplier profile...</div>' });
+        let data = {};
+        try {
+          const res = await fetch('/api/suppliers/' + encodeURIComponent(id) + '/profile' + (year ? '?year=' + encodeURIComponent(year) : ''), { credentials: 'same-origin' });
+          data = await res.json().catch(() => ({}));
+          if (!res.ok || data.status !== 'success') throw new Error(data.message || 'HTTP ' + res.status);
+        } catch (error) {
+          const b = document.getElementById('sp-body');
+          if (b) b.innerHTML = '<div class="text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">' + esc(error.message || 'Could not load the supplier profile.') + '</div>';
+          return;
+        }
+        const p = data.profile, t = p.totals;
+        const box = document.getElementById('sp-body');
+        if (!box) return;
+        const sub = document.querySelector('#modal-subtitle, [data-modal-subtitle]');
+        if (sub) sub.textContent = p.name;
+        const tile = (label, value) => `<div class="bg-gray-50 border border-gray-200 rounded-lg p-2.5 min-w-0"><div class="text-[10px] uppercase font-semibold text-gray-500">${label}</div><div class="text-base font-extrabold text-gray-900 mt-0.5">${value}</div></div>`;
+        const pct = v => v == null ? '—' : v + '%';
+        const years = Array.from(new Set((this.dashboard && this.dashboard.years) || p.perYear.map(y => y.year))).filter(Boolean);
+        box.innerHTML = `
+          <div class="flex flex-wrap items-start justify-between gap-3">
+            <div class="min-w-0"><div class="text-sm font-bold text-gray-900">${esc(p.name)}</div>
+              <div class="text-[11px] text-gray-500">${esc(p.address || 'Address not recorded')}${p.philgepsRegNo ? ' • PhilGEPS reg. ' + esc(p.philgepsRegNo) : ''}</div>
+              <div class="text-[11px] text-gray-500">${p.representatives.length ? 'Representatives: ' + p.representatives.map(r => esc(r.name)).join(', ') : 'No representative recorded'}</div></div>
+            <div class="flex items-center gap-2">
+              <select id="sp-year" class="border border-gray-300 rounded-lg px-2 py-1 bg-white text-xs"><option value="">All years</option>${years.map(y => `<option value="${esc(y)}" ${String(p.year) === String(y) ? 'selected' : ''}>${esc(y)}</option>`).join('')}</select>
+              <button type="button" id="sp-export" class="bg-[#A60E0D] hover:bg-[#8a0b0a] text-[#F2E503] text-[11px] font-bold px-3 py-1.5 rounded-lg cursor-pointer"><i class="fa-solid fa-file-excel mr-1"></i>Export</button>
+            </div>
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-3">
+            ${tile('Bids', t.bids)}${tile('Awards won', t.awards)}${tile('Win rate', pct(t.winRate))}${tile('Share of awarded value', pct(t.shareOfAllAwards))}
+            ${tile('Total awarded', esc(peso(t.awardedValue)))}${tile('Savings vs ABC', esc(peso(t.savings)))}${tile('Procurements joined', t.procurementsJoined)}${tile('Years active', p.perYear.length)}
+          </div>
+          ${p.flags.length ? `<div class="mt-3 text-[11px] bg-amber-50 border border-amber-200 text-amber-900 rounded-lg px-3 py-2"><i class="fa-solid fa-flag mr-1"></i><b>For review:</b> ${p.flags.map(esc).join(' ')}</div>` : ''}
+          <div class="mt-4 text-[10px] font-bold uppercase tracking-wider text-gray-500">Awards</div>
+          <div class="mt-1 border border-gray-200 rounded-lg overflow-auto max-h-56"><table class="w-full text-[11px]"><thead class="bg-gray-50 text-gray-500 text-[10px] uppercase"><tr><th class="px-2 py-1 text-left">Reference</th><th class="px-2 py-1 text-left">Project</th><th class="px-2 py-1 text-left">Award date</th><th class="px-2 py-1 text-right">ABC</th><th class="px-2 py-1 text-right">Amount</th></tr></thead>
+            <tbody class="divide-y divide-gray-100">${p.awards.length ? p.awards.map(a => `<tr class="hover:bg-gray-50 cursor-pointer" data-ref="${esc(a.id)}"><td class="px-2 py-1 font-mono text-[#A60E0D] font-bold">${esc(a.id)}</td><td class="px-2 py-1">${esc(a.title)}</td><td class="px-2 py-1 whitespace-nowrap">${esc(a.awardDate || '—')}</td><td class="px-2 py-1 text-right font-mono">${esc(peso(a.abc))}</td><td class="px-2 py-1 text-right font-mono">${esc(peso(a.amount))}</td></tr>`).join('') : '<tr><td colspan="5" class="px-2 py-3 text-center text-gray-400">No awards.</td></tr>'}</tbody></table></div>
+          <div class="mt-4 text-[10px] font-bold uppercase tracking-wider text-gray-500">Bids</div>
+          <div class="mt-1 border border-gray-200 rounded-lg overflow-auto max-h-56"><table class="w-full text-[11px]"><thead class="bg-gray-50 text-gray-500 text-[10px] uppercase"><tr><th class="px-2 py-1 text-left">Reference</th><th class="px-2 py-1 text-left">Project</th><th class="px-2 py-1 text-right">Bid</th><th class="px-2 py-1 text-center">Rank</th><th class="px-2 py-1 text-center">Won</th></tr></thead>
+            <tbody class="divide-y divide-gray-100">${p.bids.length ? p.bids.map(b => `<tr class="hover:bg-gray-50 cursor-pointer" data-ref="${esc(b.id)}"><td class="px-2 py-1 font-mono text-[#A60E0D] font-bold">${esc(b.id)}</td><td class="px-2 py-1">${esc(b.title)}</td><td class="px-2 py-1 text-right font-mono">${esc(peso(b.amount))}</td><td class="px-2 py-1 text-center">${b.rank == null ? '—' : esc(b.rank)}</td><td class="px-2 py-1 text-center">${b.won ? '<i class="fa-solid fa-check text-emerald-600"></i>' : ''}</td></tr>`).join('') : '<tr><td colspan="5" class="px-2 py-3 text-center text-gray-400">No bids.</td></tr>'}</tbody></table></div>
+          <div class="mt-4 text-[10px] font-bold uppercase tracking-wider text-gray-500">Suppliers that bid in the same procurements</div>
+          <div class="mt-1 text-[11px] text-gray-700">${p.coBidders.length ? p.coBidders.map(c => `<button type="button" data-sup="${Number(c.id)}" class="inline-block mr-1 mb-1 px-2 py-0.5 rounded border border-gray-300 hover:border-[#A60E0D] cursor-pointer">${esc(c.name)} <span class="text-gray-400">×${c.times}</span></button>`).join('') : '<span class="text-gray-400">None recorded.</span>'}</div>`;
+        document.getElementById('sp-year').addEventListener('change', e => this.openSupplierProfile(id, e.target.value));
+        document.getElementById('sp-export').addEventListener('click', () => this.downloadReport('/api/suppliers/' + encodeURIComponent(id) + '/profile.xlsx', { year: document.getElementById('sp-year').value }));
+        box.querySelectorAll('tr[data-ref]').forEach(tr => tr.addEventListener('click', () => this.openProjectDetails(tr.dataset.ref)));
+        box.querySelectorAll('button[data-sup]').forEach(bt => bt.addEventListener('click', () => this.openSupplierProfile(Number(bt.dataset.sup))));
+      }
+
       async loadDashboard() {
         if (!this.roleKey || this.roleKey === 'public') return;
         const req = (this._dashRequest = (this._dashRequest || 0) + 1);
         try {
-          const response = await fetch('/api/dashboard', { credentials: 'same-origin' });
+          const yearSel = document.getElementById('dash-year');
+          const year = yearSel ? yearSel.value : '';
+          const response = await fetch('/api/dashboard' + (year ? '?year=' + encodeURIComponent(year) : ''), { credentials: 'same-origin' });
           if (req !== this._dashRequest) return;
           if (response.status === 401) return;
           const data = await response.json().catch(() => ({}));
@@ -6299,12 +6485,19 @@
         const ids = ['dash-kpis', 'dash-stages', 'dash-timeliness', 'dash-followup', 'dash-suppliers', 'dash-monthly', 'dash-flags', 'dash-health', 'dash-closing', 'dash-recent'];
         if (!d || d.error) {
           ids.forEach(i => { el(i).innerHTML = ''; });
-          el('dash-fy').textContent = d && d.error ? 'Figures not loaded - click to retry' : 'Sign in to load figures';
+          el('dash-fy').textContent = d && d.error ? 'Figures not loaded. Press the reload button to try again.' : 'Sign in to load figures';
           return;
         }
         const k = d.kpis;
         const pesoShort = v => v >= 1e6 ? '₱' + (v / 1e6).toFixed(2) + 'M' : peso(v);
-        el('dash-fy').textContent = 'FY ' + (d.fiscalYear || '—') + ' • as of ' + d.generatedAt;
+        el('dash-fy').textContent = (d.year ? 'Fiscal year ' + d.year : 'All years') + ' • as of ' + d.generatedAt;
+        const ysel = el('dash-year');
+        if (ysel) {
+          const keep = d.year ? String(d.year) : '';
+          ysel.innerHTML = '<option value="">All years</option>' + (d.years || []).map(y => `<option value="${esc(y)}">${esc(y)}</option>`).join('');
+          ysel.value = keep;
+        }
+        this.switchDashTab(this._dashTab || 'review');
         const tile = (label, icon, value, note) => `<div class="bg-white border border-gray-200 p-4 rounded-xl shadow-sm min-w-0">
             <div class="flex justify-between items-start gap-2"><span class="text-[11px] font-semibold uppercase tracking-wide text-gray-500 leading-tight">${label}</span><i class="fa-solid ${icon} text-[#A60E0D] shrink-0"></i></div>
             <div class="text-2xl sm:text-3xl font-extrabold mt-2 text-gray-900">${value}</div>
@@ -6313,7 +6506,7 @@
           tile('Tracked Projects', 'fa-folder-tree', k.tracked, 'Total ABC ' + esc(pesoShort(k.totalAbc))),
           tile('Awarded', 'fa-file-signature', k.awardedCount, 'Contract value ' + esc(pesoShort(k.awardedValue))),
           tile('Savings vs ABC', 'fa-piggy-bank', k.savingsPct == null ? '—' : k.savingsPct + '%', k.awardedCount ? esc(pesoShort(k.savings)) + ' below the ABC of awarded projects' : 'No awards yet'),
-          tile('Avg. Bids per Notice', 'fa-inbox', k.avgBids == null ? '—' : k.avgBids, k.openNotices + ' open for bidding • ' + k.failed + ' failed')
+          tile('Avg. Bids per Notice', 'fa-inbox', k.avgBids == null ? '—' : k.avgBids, k.openNotices + ' open for bidding • ' + k.failed + ' failed' + (k.publicNoOutcome ? ' • ' + k.publicNoOutcome + ' imported, outcome not posted' : ''))
         ].join('');
 
         const maxStage = Math.max(1, ...d.stages.map(x => x.count));
@@ -6338,7 +6531,7 @@
 
         el('dash-hhi').textContent = d.concentration.hhi == null ? '' : 'HHI ' + d.concentration.hhi + ' • ' + d.concentration.supplierCount + ' awarded supplier(s)';
         el('dash-suppliers').innerHTML = d.suppliers.length ? d.suppliers.map(v => `
-          <div class="flex items-center gap-3 text-xs" title="${esc(v.name)}: ${v.share}% • ${v.awards} award(s) • ${esc(peso(v.value))}">
+          <div class="flex items-center gap-3 text-xs cursor-pointer hover:bg-gray-50 rounded" role="button" tabindex="0" onclick="window.workspaceManager.openSupplierProfile(${Number(v.id)})" title="${esc(v.name)}: ${v.share}% • ${v.awards} award(s) • ${esc(peso(v.value))}. Click for the supplier profile.">
             <span class="w-44 shrink-0 text-gray-700 truncate">${esc(v.name)}</span>
             <div class="flex-1 h-3 bg-gray-100 rounded"><div class="h-3 rounded-r bg-[#A60E0D]" style="width:${Math.max(2, v.share)}%"></div></div>
             <span class="w-24 text-right font-mono text-gray-900">${v.share}%</span>
@@ -6357,10 +6550,11 @@
 
         const flagIcon = { single_bid: 'fa-user', early_award: 'fa-clock', not_lowest: 'fa-arrow-down-wide-short', high_share: 'fa-chart-pie', shared_rep: 'fa-people-arrows' };
         const flagLabel = { single_bid: 'Single bid', early_award: 'Award before deadline', not_lowest: 'Not the lowest bid', high_share: 'High supplier share', shared_rep: 'Shared representative' };
-        el('dash-flags').innerHTML = d.flags.length ? d.flags.map(f => `
-          <li class="text-[11px] border border-amber-200 bg-amber-50 rounded-lg px-3 py-2">
-            <div class="font-bold text-amber-900"><i class="fa-solid ${flagIcon[f.type] || 'fa-flag'} mr-1"></i>${flagLabel[f.type] || 'For review'}${f.id ? ` • <span class="font-mono">${esc(f.id)}</span>` : ''}</div>
-            <div class="text-gray-700">${esc(f.title)}</div><div class="text-gray-600">${esc(f.detail)}</div></li>`).join('')
+        el('dash-flags').innerHTML = d.flags.length ? d.flags.map((f, i) => `
+          <li><button type="button" onclick="window.workspaceManager.openFlag(${i})" class="w-full text-left text-[11px] border border-amber-200 bg-amber-50 hover:bg-amber-100 hover:border-amber-400 rounded-lg px-3 py-2 cursor-pointer transition">
+            <div class="flex items-start justify-between gap-2"><div class="font-bold text-amber-900"><i class="fa-solid ${flagIcon[f.type] || 'fa-flag'} mr-1"></i>${flagLabel[f.type] || 'For review'}${f.id ? ` • <span class="font-mono">${esc(f.id)}</span>` : ''}</div>
+              <span class="shrink-0 text-[10px] font-bold text-[#A60E0D] whitespace-nowrap">View details <i class="fa-solid fa-chevron-right"></i></span></div>
+            <div class="text-gray-700">${esc(f.title)}</div><div class="text-gray-600">${esc(f.detail)}</div></button></li>`).join('')
           : '<li class="text-[11px] text-gray-400">No indicators for review.</li>';
 
         const h = d.health;
@@ -7007,7 +7201,7 @@
         const term = (document.getElementById('sup-search').value || '').toLowerCase().trim();
         const list = (d.suppliers || []).filter(s => !term || [s.name, s.tin, s.philgepsRegNo, s.address, (s.representatives || []).map(r => r.name).join(' ')].join(' ').toLowerCase().includes(term));
         document.getElementById('sup-body').innerHTML = list.length ? list.map(s => `
-          <tr class="hover:bg-gray-50"><td class="px-4 py-3 align-top min-w-[200px]"><div class="font-medium text-gray-900">${esc(s.name)}</div><div class="text-[10px] text-gray-400">${s.dataSource === 'sample' ? 'Sample record' : 'Registered by the City'}</div>
+          <tr class="hover:bg-gray-50"><td class="px-4 py-3 align-top min-w-[200px]"><div class="font-medium text-gray-900">${esc(s.name)}</div><div class="text-[10px] text-gray-400">${s.dataSource === 'sample' ? 'Sample record' : s.dataSource === 'public' ? 'From PhilGEPS public records' : 'Registered by the City'}</div>
               ${s.duplicateInSource ? '<div class="mt-1"><span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-red-50 text-red-700 border border-red-200">Repeated record</span></div>' : ''}
               ${(s.sameBusinessAs || []).some(t => t.dataSource !== s.dataSource) ? `<div class="mt-1"><span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200">Same name as a ${s.dataSource === 'sample' ? 'City-registered' : 'sample'} record</span></div>` : ''}</td>
             <td class="px-4 py-3 align-top text-[11px]">${esc([s.address, s.city, s.province].filter(Boolean).join(', ')) || '—'}</td>
@@ -7015,7 +7209,7 @@
             <td class="px-4 py-3 align-top font-mono whitespace-nowrap">${esc(s.philgepsRegNo || '—')}</td>
             <td class="px-4 py-3 align-top text-[11px]">${(s.representatives || []).map(r => esc(r.name) + (r.position ? ' <span class="text-gray-400">(' + esc(r.position) + ')</span>' : '')).join('<br>') || '—'}</td>
             <td class="px-4 py-3 align-top text-right font-mono">${s.bids} / ${s.awards}<div class="text-[10px] text-gray-400 font-sans">${s.publicAwards ? s.publicAwards + ' public' : 'not public'}</div></td>
-            <td class="px-4 py-3 align-top text-right">${d.canEdit && s.editable ? `<button type="button" onclick="window.workspaceManager.openSupplierForm(${s.id})" class="px-2 py-1 rounded border border-gray-300 text-[10px] font-bold text-gray-700 hover:bg-gray-50 cursor-pointer">Edit</button>` : '<span class="text-gray-300">—</span>'}</td></tr>`).join('')
+            <td class="px-4 py-3 align-top text-right whitespace-nowrap"><button type="button" onclick="window.workspaceManager.openSupplierProfile(${Number(s.id)})" class="px-2 py-1 mr-1 rounded border border-[#A60E0D] text-[#A60E0D] text-[10px] font-bold hover:bg-red-50 cursor-pointer"><i class="fa-solid fa-id-card mr-1"></i>Profile</button>${d.canEdit && s.editable ? `<button type="button" onclick="window.workspaceManager.openSupplierForm(${s.id})" class="px-2 py-1 rounded border border-gray-300 text-[10px] font-bold text-gray-700 hover:bg-gray-50 cursor-pointer">Edit</button>` : '<span class="text-gray-300">—</span>'}</td></tr>`).join('')
           : '<tr><td colspan="7" class="px-4 py-8 text-center text-gray-400">No suppliers found.</td></tr>';
       }
 
@@ -7683,9 +7877,9 @@
         if (this._exportBusy) return;
         this._exportBusy = true;
         try {
-          const records = await this.fetchSavedRecords('/api/procurements', true);
-          if (!records) return;
-          this.buildPMR(records);
+          const all = await this.fetchSavedRecords('/api/procurements', true);
+          if (!all) return;
+          this.buildPMR(this.filterRecords(all, this.reportFilters(), 'bidder'));
         } finally {
           this._exportBusy = false;
         }

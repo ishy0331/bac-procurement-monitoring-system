@@ -22,7 +22,7 @@ def main():
         cur.execute("SELECT s.supplier_id, s.name, s.match_key, s.data_source, "
                     "(SELECT COUNT(*) FROM bids b WHERE b.supplier_id = s.supplier_id) AS bids, "
                     "(SELECT COUNT(*) FROM award_notices a WHERE a.supplier_id = s.supplier_id) AS awards "
-                    "FROM suppliers s WHERE s.data_source IN ('sample', 'encoded') ORDER BY s.name, s.supplier_id")
+                    "FROM suppliers s WHERE s.data_source IN ('sample', 'encoded', 'public') ORDER BY s.name, s.supplier_id")
         rows = cur.fetchall()
         public = published_award_counts(conn)
     finally:

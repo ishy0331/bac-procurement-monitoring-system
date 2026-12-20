@@ -50,7 +50,7 @@ from db import get_db_connection
 procurement_bp = Blueprint("procurements", __name__)
 
 STAFF_ROLES = ("secretariat", "member", "admin")
-CITY_SOURCES = ("sample", "encoded")          # PhilGEPS reference records are never City records
+CITY_SOURCES = ("sample", "encoded", "public")  # PhilGEPS reference records are never City records
 PRE_PROCUREMENT = "Pre-Procurement"
 
 REFERENCE_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]{0,49}$")   # e.g. SR-2026-001, SAMPLE-2026-001
@@ -286,7 +286,7 @@ LEFT JOIN categories c     ON c.category_id = p.category_id
 LEFT JOIN users cu         ON cu.user_id = p.created_by
 LEFT JOIN users uu         ON uu.user_id = p.updated_by
 WHERE p.reference_no = %s
-  AND p.data_source IN ('sample', 'encoded')
+  AND p.data_source IN ('sample', 'encoded', 'public')
   AND p.archived_at IS NULL
 """
 
@@ -563,7 +563,7 @@ def _create_in_transaction(cur, cleaned):
                     (str(next_number), g.user["user_id"], counter_key))
 
     # Non-blocking warning: same title already in the City registry
-    cur.execute("SELECT reference_no FROM procurements WHERE data_source IN ('sample', 'encoded') "
+    cur.execute("SELECT reference_no FROM procurements WHERE data_source IN ('sample', 'encoded', 'public') "
                 "AND archived_at IS NULL AND title = %s ORDER BY procurement_id LIMIT 5", (cleaned["title"],))
     duplicates = [r["reference_no"] for r in cur.fetchall()]
 
@@ -751,7 +751,7 @@ def _update_in_transaction(cur, reference, cleaned, expected):
 
     duplicates = []
     if "title" in changed:                                # non-blocking warning, as in create
-        cur.execute("SELECT reference_no FROM procurements WHERE data_source IN ('sample', 'encoded') "
+        cur.execute("SELECT reference_no FROM procurements WHERE data_source IN ('sample', 'encoded', 'public') "
                     "AND archived_at IS NULL AND title = %s AND procurement_id <> %s ORDER BY procurement_id LIMIT 5",
                     (new["title"], row["procurement_id"]))
         duplicates = [r["reference_no"] for r in cur.fetchall()]
@@ -936,7 +936,7 @@ SELECT
 FROM procurements p
 JOIN procurement_modes m ON m.mode_id = p.mode_id
 LEFT JOIN users au       ON au.user_id = p.archived_by
-WHERE p.data_source IN ('sample', 'encoded')
+WHERE p.data_source IN ('sample', 'encoded', 'public')
   AND p.archived_at IS NOT NULL
 ORDER BY p.archived_at DESC, p.procurement_id DESC
 """

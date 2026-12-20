@@ -176,3 +176,36 @@ backup. The account in config.py needs SELECT on all tables, SHOW VIEW and LOCK 
 
 **Not covered by the simulated tests:** the real MariaDB dump and restore, and the migration against the real schema. Check them
 on the server (take a backup, restore it on a scratch database, run `migrate_round5.py`).
+
+## Redefense changes (2026-12-20)
+
+Panel requests: real data from previous years, clickable indicators, a cleaner dashboard, export filters, formatted
+exports with the official header, export from the dashboard and the knowledge graph, and a detailed supplier summary.
+
+**Real data (PhilGEPS open data).** `data/santa_rosa_philgeps_2024_2025.xlsx` holds 2,270 City of Santa Rosa, Laguna
+procurement notices from the PhilGEPS Open Data quarterly datasets (2024 Q1 to 2025 Q4, procuring entity
+"CITY OF SANTA ROSA, LAGUNA"); 23 of them show the awardee and contract amount. Load them once (back up first):
+
+    python backend\import_public_records.py data\santa_rosa_philgeps_2024_2025.xlsx --dry-run
+    python backend\import_public_records.py data\santa_rosa_philgeps_2024_2025.xlsx
+
+They are saved with `data_source = 'public'` and reference numbers `PG-<PhilGEPS bid ref>`. The first run adds
+'public' to the `data_source` ENUM of `procurements` and `suppliers`. Awarded notices get the awardee as the rank-1
+bid at the contract amount; losing bids are not public, so none are invented. Notices without a posted award stay
+"Posted (ITB/RFQ)" so the Secretariat can complete them from the BAC's files; they get no follow-up alerts and are not
+counted as "open for bidding" or as to-dos. Re-running skips notices already imported.
+
+**Screens.** Dashboard: year filter, four tabs (For Review, Progress & Timeliness, Suppliers & Awards, Records to
+Complete), "Export dashboard" (Excel); each indicator for review opens the project's full details with the reason, or
+the supplier profile. Suppliers: "Profile" button (totals, per year, awards, bids, co-bidders, indicators; Excel
+export). Reports: export filters (year, supplier, mode, class, status) used by the PMR CSV/Excel/PDF, the supplier
+summary and the graph report. Knowledge Graph: export the graph as shown (PNG) or as a report (Excel).
+
+**Exports.** Excel reports (`backend/report_xlsx.py`) carry "Republic of the Philippines / Province of Laguna /
+CITY OF SANTA ROSA / BIDS AND AWARDS COMMITTEE", the report title, date, filters used, a maroon header row, borders,
+peso format, a TOTAL row, "Prepared by / Noted by" lines, A4 landscape fit-to-width, and page numbers. Put the city
+seal at `vendor/images/city-seal.png` to show it on the reports. New endpoints: `/api/reports/suppliers.xlsx`,
+`/api/reports/dashboard.xlsx`, `/api/reports/graph.xlsx`, `/api/reports/filter-options`,
+`/api/suppliers/<id>/profile` and `/profile.xlsx`; `/api/dashboard?year=`.
+
+Tests: `python t_redefense.py` (37 checks) and `python t_ui_redefense.py` (headless Chrome, with the real dataset).

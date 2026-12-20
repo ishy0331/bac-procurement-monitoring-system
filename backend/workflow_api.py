@@ -236,7 +236,7 @@ def _philgeps_ref_owner(cur, ref):
     key = re.sub(r"\s+", "", ref).upper()
     cur.execute("SELECT n.procurement_id, n.philgeps_ref, p.reference_no FROM bid_notices n "
                 "JOIN procurements p ON p.procurement_id = n.procurement_id "
-                "WHERE n.philgeps_ref IS NOT NULL AND p.data_source IN ('sample', 'encoded')")
+                "WHERE n.philgeps_ref IS NOT NULL AND p.data_source IN ('sample', 'encoded', 'public')")
     for row in cur.fetchall():
         if re.sub(r"\s+", "", str(row["philgeps_ref"])).upper() == key:
             return row
@@ -289,7 +289,7 @@ def _payload():
 def fetch_workflow(cur, reference):
     cur.execute("SELECT p.procurement_id, p.reference_no, p.title, p.status, p.abc, p.data_source, "
                 "p.procurement_class, m.name AS mode_name FROM procurements p JOIN procurement_modes m ON m.mode_id = p.mode_id "
-                "WHERE p.reference_no = %s AND p.data_source IN ('sample', 'encoded') AND p.archived_at IS NULL",
+                "WHERE p.reference_no = %s AND p.data_source IN ('sample', 'encoded', 'public') AND p.archived_at IS NULL",
                 (reference,))
     p = cur.fetchone()
     if p is None:

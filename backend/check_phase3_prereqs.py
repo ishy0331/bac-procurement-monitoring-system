@@ -183,12 +183,12 @@ def main():
         cur.execute("SELECT reference_no FROM procurements WHERE reference_no LIKE 'SR-%' ORDER BY reference_no")
         sr_refs = [_text(r[0]) for r in cur.fetchall()]
         info("existing SR- references", ", ".join(sr_refs) if sr_refs else "none")
-        cur.execute("SELECT COUNT(*), SUM(data_source IN ('sample', 'encoded')) FROM procurements")
+        cur.execute("SELECT COUNT(*), SUM(data_source IN ('sample', 'encoded', 'public')) FROM procurements")
         total, city = cur.fetchone()
         info("procurements", f"{total} total, {int(city or 0)} City records (sample + encoded)")
         cur.execute("SELECT p.reference_no, COUNT(*) FROM procurements p "
                     "JOIN award_notices a ON a.procurement_id = p.procurement_id "
-                    "WHERE p.data_source IN ('sample', 'encoded') "
+                    "WHERE p.data_source IN ('sample', 'encoded', 'public') "
                     "GROUP BY p.procurement_id, p.reference_no HAVING COUNT(*) > 1")
         multi = [f"{_text(r[0])} ({r[1]})" for r in cur.fetchall()]
         report(not multi, "no City procurement has more than one award notice", ", ".join(multi))

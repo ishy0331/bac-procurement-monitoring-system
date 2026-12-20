@@ -39,15 +39,17 @@ graph_bp = Blueprint("graph", __name__)
 
 STAFF_ROLES = ("secretariat", "member", "admin")
 
-GRAPH_SOURCES = ("sample", "encoded")               # sample records + records encoded in the system
-SOURCE_LABELS = {"sample": "Sample Data", "encoded": "Encoded Records"}   # shown on nodes, statistics, exports
+GRAPH_SOURCES = ("sample", "encoded", "public")     # sample + encoded records + imported public City records
+SOURCE_LABELS = {"sample": "Sample Data", "encoded": "Encoded Records", "public": "Public Records (PhilGEPS)"}   # shown on nodes, statistics, exports
 SOURCE_NOTICES = {
     "sample": ("Sample records are fictional and for demonstration only; they are not "
                "Santa Rosa City procurement records."),
     "encoded": ("Encoded records are saved by the BAC Secretariat in the Procurement Encoding tab "
                 "and are added to the graph automatically."),
+    "public": ("Public records are City of Santa Rosa procurements imported from the PhilGEPS open data "
+               "(import_public_records.py). Only awards that the City posted on PhilGEPS have a supplier."),
 }
-_PERMITTED = {"sample", "encoded"}                   # 'philgeps' reference rows are never part of the City graph
+_PERMITTED = {"sample", "encoded", "public"}                   # 'philgeps' reference rows are never part of the City graph
 
 if not GRAPH_SOURCES or set(GRAPH_SOURCES) - _PERMITTED or set(GRAPH_SOURCES) - set(SOURCE_LABELS):
     raise RuntimeError("graph_api.GRAPH_SOURCES must list approved City sources, each with a label")
