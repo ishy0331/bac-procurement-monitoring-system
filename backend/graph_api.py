@@ -2,6 +2,9 @@
 backend/graph_api.py - Sample City Knowledge Graph data (READ-ONLY).
 
     GET /api/graph/sample        signed-in BAC staff (Secretariat, BAC Member, Super Admin)
+    GET /api/graph/neo4j         signed-in BAC staff: the synchronized Neo4j copy (graph_store.py)
+        Both accept ?year=2025 (fiscal year). Only the procurements of that year, and the records
+        connected to them, are returned. Without it, every fiscal year is returned.
     GET /api/graph/neo4j/health  Super Admin only: Neo4j connectivity check (see neo4j_db.py).
                                  Reads no procurement data; the graph itself still comes from MariaDB.
     GET  /api/graph/neo4j/autosync  Super Admin only: state of the automatic sync (graph_autosync.py).
@@ -29,7 +32,7 @@ SOURCE_LABELS after approval. Nothing else in this module or the page assumes "s
 from datetime import date, datetime
 from decimal import Decimal
 
-from flask import Blueprint, current_app, g, jsonify
+from flask import Blueprint, current_app, g, jsonify, request
 
 import neo4j_db
 from auth import require_role
@@ -56,6 +59,9 @@ if not GRAPH_SOURCES or set(GRAPH_SOURCES) - _PERMITTED or set(GRAPH_SOURCES) - 
 
 _IN = "(" + ", ".join(["%s"] * len(GRAPH_SOURCES)) + ")"   # placeholders only; values are passed as parameters
 
+# "{year}" in the queries below becomes this condition when a fiscal year is chosen, or nothing for all years.
+_YEAR_CONDITION = "AND p.fiscal_year = %s"
+
 PROCUREMENTS_SQL = f"""
 SELECT p.procurement_id, p.reference_no, p.title, p.end_user_unit, p.procurement_class, p.abc,
        p.status, p.fiscal_year, p.target_timeline, p.data_source,
@@ -66,7 +72,7 @@ JOIN procuring_entities pe ON pe.entity_id = p.procuring_entity_id
 JOIN procurement_modes m   ON m.mode_id    = p.mode_id
 LEFT JOIN categories c     ON c.category_id = p.category_id
 WHERE p.data_source IN {_IN}
-  AND p.archived_at IS NULL
+  AND p.archived_at IS NULL {{year}}
 ORDER BY p.procurement_id
 """
 
@@ -77,7 +83,7 @@ JOIN procurements p ON p.procurement_id = b.procurement_id
 JOIN suppliers s    ON s.supplier_id    = b.supplier_id
 WHERE p.data_source IN {_IN}
   AND s.data_source IN {_IN}
-  AND p.archived_at IS NULL
+  AND p.archived_at IS NULL {{year}}
 ORDER BY b.procurement_id, b.rank_no IS NULL, b.rank_no, b.bid_id
 """
 
@@ -87,7 +93,7 @@ SELECT r.resolution_id, r.procurement_id, r.resolution_no, r.recommendation, r.r
 FROM bac_resolutions r
 JOIN procurements p ON p.procurement_id = r.procurement_id
 WHERE p.data_source IN {_IN}
-  AND p.archived_at IS NULL
+  AND p.archived_at IS NULL {{year}}
 ORDER BY r.procurement_id, r.resolution_id
 """
 
@@ -103,7 +109,7 @@ JOIN procurements p ON p.procurement_id = v.procurement_id
 JOIN suppliers s    ON s.supplier_id    = v.supplier_id
 WHERE v.data_source IN {_IN}
   AND s.data_source IN {_IN}
-  AND p.archived_at IS NULL
+  AND p.archived_at IS NULL {{year}}
 ORDER BY v.procurement_id, v.award_id
 """
 
@@ -124,6 +130,31 @@ ORDER BY r.supplier_id, pr.person_id
 """
 
 
+YEARS_SQL = f"""
+SELECT p.fiscal_year AS fiscal_year, COUNT(*) AS procurements
+FROM procurements p
+WHERE p.data_source IN {_IN}
+  AND p.archived_at IS NULL
+  AND p.fiscal_year IS NOT NULL
+GROUP BY p.fiscal_year
+ORDER BY p.fiscal_year DESC
+"""
+
+
+class BadYear(ValueError):
+    """The year in the query string is not a fiscal year."""
+
+
+def year_param():
+    """Fiscal year from ?year=, or None for all years. Raises BadYear for anything else."""
+    text = (request.args.get("year") or "").strip()
+    if not text:
+        return None
+    if not (text.isascii() and text.isdigit() and 2000 <= int(text) <= 2100):
+        raise BadYear("Choose a fiscal year between 2000 and 2100, or all fiscal years.")
+    return int(text)
+
+
 def _num(value):
     if value is None:
         return None
@@ -140,19 +171,35 @@ def _day(value):
     return str(value)[:10]
 
 
-def _rows(cur, sql, repeat):
-    cur.execute(sql, tuple(GRAPH_SOURCES) * repeat)
+def _rows(cur, sql, repeat, year=None):
+    params = tuple(GRAPH_SOURCES) * repeat
+    if "{year}" in sql:
+        sql = sql.replace("{year}", _YEAR_CONDITION if year is not None else "")
+        if year is not None:
+            params += (year,)
+    cur.execute(sql, params)
     return cur.fetchall()
 
 
-def fetch_sample_graph(conn):
-    """Run the read-only queries and return the graph records (plain dicts, JSON-ready)."""
+def fetch_years(conn):
+    """Fiscal years that have graph records, newest first: [{"year": 2025, "procurements": 1130}, ...]."""
     cur = conn.cursor(dictionary=True, buffered=True)
     try:
-        procs = _rows(cur, PROCUREMENTS_SQL, 1)
-        bids = _rows(cur, BIDS_SQL, 2)
-        resolutions = _rows(cur, RESOLUTIONS_SQL, 1)
-        awards = _rows(cur, AWARDS_SQL, 2)
+        return [{"year": int(r["fiscal_year"]), "procurements": int(r["procurements"])}
+                for r in _rows(cur, YEARS_SQL, 1)]
+    finally:
+        cur.close()
+
+
+def fetch_sample_graph(conn, year=None):
+    """Run the read-only queries and return the graph records (plain dicts, JSON-ready).
+    With a fiscal year, only that year's procurements and the records connected to them."""
+    cur = conn.cursor(dictionary=True, buffered=True)
+    try:
+        procs = _rows(cur, PROCUREMENTS_SQL, 1, year)
+        bids = _rows(cur, BIDS_SQL, 2, year)
+        resolutions = _rows(cur, RESOLUTIONS_SQL, 1, year)
+        awards = _rows(cur, AWARDS_SQL, 2, year)
         suppliers = _rows(cur, SUPPLIERS_SQL, 1)
         reps = _rows(cur, REPRESENTATIVES_SQL, 1)
     finally:
@@ -208,11 +255,15 @@ def fetch_sample_graph(conn):
 @graph_bp.route("/api/graph/sample", methods=["GET"])
 @require_role(*STAFF_ROLES)
 def get_sample_graph():
-    """Sample City Graph records (read-only)."""
+    """Sample City Graph records (read-only), for one fiscal year (?year=) or all of them."""
     conn = None
     try:
+        year = year_param()
         conn = get_db_connection()
-        data = fetch_sample_graph(conn)
+        years = fetch_years(conn)
+        data = fetch_sample_graph(conn, year)
+    except BadYear as exc:
+        return jsonify({"status": "error", "message": str(exc)}), 400
     except Exception:
         current_app.logger.exception("Failed to load the sample graph")
         return jsonify({"status": "error", "message": "Could not load the sample graph."}), 500
@@ -226,16 +277,22 @@ def get_sample_graph():
         "dataLabel": " + ".join(SOURCE_LABELS[s] for s in GRAPH_SOURCES),
         "notice": " ".join(SOURCE_NOTICES.get(s, "") for s in GRAPH_SOURCES).strip(),
         "source": source,
+        "year": year,
+        "years": years,
         **data,
     })
 
 @graph_bp.route("/api/graph/neo4j", methods=["GET"])
 @require_role(*STAFF_ROLES)
 def get_neo4j_graph():
-    """Read the synchronized Neo4j graph (staff only)."""
+    """Read the synchronized Neo4j graph (staff only), for one fiscal year (?year=) or all of them."""
+    try:
+        year = year_param()
+    except BadYear as exc:
+        return jsonify({"status": "error", "message": str(exc)}), 400
     import graph_store
 
-    status_code, body = graph_store.read_graph()
+    status_code, body = graph_store.read_graph(year)
     response = jsonify(body)
     response.status_code = status_code
     response.headers["Cache-Control"] = "no-store"

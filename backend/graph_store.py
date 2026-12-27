@@ -225,7 +225,41 @@ def build_graph(info_rows, node_rows, rel_rows):
     }
 
 
-def read_graph():
+# Records that belong to a procurement (each points at it), and the links followed outward from a kept record.
+_YEAR_OWNED = {"NOTICE_FOR", "FOR_PROCUREMENT", "RESOLVES", "AWARDS"}
+_YEAR_OUTWARD = {"PROCURED_BY", "IN_CATEGORY", "USES_MODE", "AWARDED_TO", "UNDER_CONTRACT", "CERTIFIED_BY"}
+
+
+def graph_years(body):
+    """Fiscal years in the snapshot, newest first: [{"year": 2025, "procurements": 1130}, ...]."""
+    counts = {}
+    for n in body["nodes"]:
+        year = n["properties"].get("fiscalYear") if n["label"] == "Procurement" else None
+        if isinstance(year, int):
+            counts[year] = counts.get(year, 0) + 1
+    return [{"year": y, "procurements": counts[y]} for y in sorted(counts, reverse=True)]
+
+
+def filter_year(body, year):
+    """Keep one fiscal year of the API body: its procurements, the records that belong to them, and the entity,
+    category, mode, suppliers, contracts and people connected to those records. Pure function; body is not changed."""
+    keep = {n["id"] for n in body["nodes"]
+            if n["label"] == "Procurement" and n["properties"].get("fiscalYear") == year}
+    rels = body["relationships"]
+    keep |= {r["source"] for r in rels if r["type"] in _YEAR_OWNED and r["target"] in keep}
+    keep |= ({r["target"] for r in rels if r["type"] in _YEAR_OUTWARD and r["source"] in keep}
+             | {r["source"] for r in rels if r["type"] == "SUBMITTED" and r["target"] in keep})
+    keep |= {r["target"] for r in rels if r["type"] == "REPRESENTED_BY" and r["source"] in keep}
+    nodes = [n for n in body["nodes"] if n["id"] in keep]
+    kept_rels = [r for r in rels if r["source"] in keep and r["target"] in keep]
+    counts = dict(body["counts"], nodes=len(nodes), relationships=len(kept_rels),
+                  unmappedNodes=sum(1 for n in nodes if not n["stableId"] or not n["known"]),
+                  unmappedRelationships=sum(1 for r in kept_rels if not r["stableId"]),
+                  unknownRelationshipTypes=sorted({r["type"] for r in kept_rels if not r["known"] and r["type"]}))
+    return dict(body, nodes=nodes, relationships=kept_rels, counts=counts)
+
+
+def read_graph(year=None):
     """Read the owned Neo4j projection. Returns (http status, body). Never raises, never writes."""
     try:
         if neo4j_db.neo4j is None:
@@ -245,6 +279,10 @@ def read_graph():
         if unexpected:
             raise _error(409, "unexpected_data", "The Neo4j graph contains records from a data source that is not "
                                                  "approved for this view. Nothing is shown.", dataSources=unexpected)
+        years = graph_years(body)
+        if year is not None:
+            body = filter_year(body, year)
+        body["year"], body["years"] = year, years
         body["database"] = settings.database
         return 200, body
     except _Stop as stop:

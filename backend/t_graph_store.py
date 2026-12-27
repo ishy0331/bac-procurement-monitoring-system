@@ -188,10 +188,10 @@ def check(name, cond, extra=""):
     print(f"  [{'PASS' if cond else 'FAIL'}] {name}" + (f"  ({extra})" if extra != "" else ""))
 
 
-def read(store=None):
+def read(store=None, year=None):
     if store is not None:
         STORE["s"] = store
-    status, body = GSt.read_graph()
+    status, body = GSt.read_graph(year)
     BODIES.append(json.dumps(body))
     return status, body
 
@@ -369,6 +369,33 @@ neo4j_db.neo4j = None
 status, body = read(FakeStore(base_graph()))
 check("driver not installed -> 503 driver_missing", status == 503 and body["neo4j"] == "driver_missing")
 neo4j_db.neo4j = saved
+
+print("=== Y. One fiscal year ===")
+g = base_graph()                                       # 2026: Procurement 101 and everything linked to it
+g["nodes"] += [owned("y1", "Procurement", {"procurementId": 102, "referenceNo": "SR-2025-102", "fiscalYear": 2025, "dataSource": "sample"}),
+               owned("y2", "Bid", {"bidId": 502, "amount": 90000.0, "rankNo": 1}),
+               owned("y3", "Supplier", {"supplierId": 302, "name": "Beta Trading", "dataSource": "sample"}),
+               owned("y4", "Person", {"personId": 402, "fullName": "Ben Reyes"}),
+               owned("y5", "Procurement", {"procurementId": 103, "referenceNo": "SR-103", "dataSource": "sample"})]
+g["rels"] += [{"type": t, "src": a, "dst": b, "props": {"syncOwner": O}} for t, a, b in (
+    ("PROCURED_BY", "y1", "e2"), ("FOR_PROCUREMENT", "y2", "y1"), ("SUBMITTED", "y3", "y2"), ("REPRESENTED_BY", "y3", "y4"),
+    ("PROCURED_BY", "y5", "e2"))]
+_, everything = read(FakeStore(g))
+os_status, y25 = read(FakeStore(g), 2025)
+_, y26 = read(FakeStore(g), 2026)
+_, y20 = read(FakeStore(g), 2020)
+ids_of = lambda b: {n["id"] for n in b["nodes"]}       # noqa: E731
+check("no year -> every record, year null", everything["year"] is None and everything["counts"]["nodes"] == 17)
+check("2025 -> only that procurement and what is linked to it", os_status == 200 and ids_of(y25) == {
+    "Procurement:102", "ProcuringEntity:1", "Bid:502", "Supplier:302", "Person:402"}, ids_of(y25))
+check("2025 -> relationships only between kept records", {r["type"] for r in y25["relationships"]} == {
+    "PROCURED_BY", "FOR_PROCUREMENT", "SUBMITTED", "REPRESENTED_BY"} and all(
+    r["source"] in ids_of(y25) and r["target"] in ids_of(y25) for r in y25["relationships"]))
+check("2026 -> all 12 linked records and 16 relationships", y26["counts"]["nodes"] == 12 and y26["counts"]["relationships"] == 16, y26["counts"])
+check("counts match the filtered lists", y25["counts"]["nodes"] == len(y25["nodes"]) == 5 and y25["counts"]["relationships"] == len(y25["relationships"]) == 4)
+check("the list of years is the same whatever year is chosen", everything["years"] == y25["years"] == y20["years"] == [
+    {"year": 2026, "procurements": 1}, {"year": 2025, "procurements": 1}], y25["years"])
+check("a year without records -> empty graph, not an error", y20["status"] == "success" and y20["nodes"] == [] and y20["relationships"] == [])
 
 print("=== F. Safety ===")
 allb = "\n".join(BODIES)

@@ -211,13 +211,13 @@ def graph_xlsx():
     f, labels = export_filters()
     conn = get_db_connection()
     try:
-        g = fetch_sample_graph(conn)
+        g = fetch_sample_graph(conn, f["year"])
     except Exception:
         current_app.logger.exception("Graph export failed")
         return jsonify({"status": "error", "message": "Could not build the graph report."}), 500
     finally:
         conn.close()
-    procs = {p["procurementId"]: p for p in g["procurements"] if not f["year"] or p["fiscalYear"] == f["year"]}
+    procs = {p["procurementId"]: p for p in g["procurements"]}
     sups = {s["supplierId"]: s for s in g["suppliers"]}
     term = (f["supplier"] or "").lower()
     keep_sup = {sid for sid, s in sups.items() if not term or term in s["name"].lower()}

@@ -208,4 +208,22 @@ seal at `vendor/images/city-seal.png` to show it on the reports. New endpoints: 
 `/api/reports/dashboard.xlsx`, `/api/reports/graph.xlsx`, `/api/reports/filter-options`,
 `/api/suppliers/<id>/profile` and `/profile.xlsx`; `/api/dashboard?year=`.
 
-Tests: `python t_redefense.py` (37 checks) and `python t_ui_redefense.py` (headless Chrome, with the real dataset).
+Tests: `python t_redefense.py` (51 checks) and `python t_ui_redefense.py` (headless Chrome, with the real dataset).
+
+## Public Portal pages and Knowledge Graph speed (Dec 2026)
+
+**Public Portal.** Each of the four tabs shows 10 records per page (25 or 50 can be chosen) with Previous, Next and
+page numbers. Searching looks through every record and returns to page 1.
+
+**Knowledge Graph: Fiscal Year.** The Fiscal Year list (or "All fiscal years") applies to the City Records graph, the
+Neo4j copy, search, the quick questions, Trace an Award and the graph exports. It is the procurement's own
+`fiscal_year`. `/api/graph/sample?year=2024` and `/api/graph/neo4j?year=2024` return only that year's nodes and
+relationships; without `year` they return everything, as before. The graph CSV on the Reports page has all years.
+
+**Knowledge Graph: large data.** The graph loads when its page is opened. A node with many connections opens a limited
+number at a time; its "+N more" node opens the next ones. Large lists are sent compressed (gzip).
+
+**Export zoomable graph (HTML).** Saves the graph as shown in one file that opens in any browser without internet:
+zoom in, zoom out, Reset, drag to move, and click a node or line for its details. PNG, Excel and CSV are still there.
+
+Tests: `python t_ui_graph_portal.py` (52 checks, headless Chrome, with the real dataset).

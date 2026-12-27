@@ -7,9 +7,12 @@ Covers
   I. import_public_records.import_rows: procurements, notices, awards, suppliers, cancelled, failed, re-run skip
   D. Dashboard: year filter, years list, no follow-up alerts for imported records, supplier id on flags
   S. Supplier profile JSON and Excel; supplier summary Excel
+  Y. Knowledge graph by fiscal year; compressed answers
   X. Exports: PMR with filters + official header, dashboard Excel, graph Excel, filter options
 Same SQLite stand-in as t_features.py (MariaDB is never touched).
 """
+import gzip
+import json
 import os
 import re
 import sqlite3
@@ -381,6 +384,32 @@ check("graph Excel: relationships of the chosen supplier", r.status_code == 200 
 o = sec.get("/api/reports/filter-options", headers=H).get_json()
 check("filter options list years and suppliers", 2025 in o["years"] and "ACME TRADING" in o["suppliers"], o)
 check("public cannot get the staff exports", anon.get("/api/reports/dashboard.xlsx", headers=H).status_code in (401, 403))
+
+print("=== Y. Knowledge graph: fiscal year, and compressed answers ===")
+g_all = sec.get("/api/graph/sample", headers=H).get_json()
+g25 = sec.get("/api/graph/sample?year=2025", headers=H).get_json()
+g20 = sec.get("/api/graph/sample?year=2020", headers=H).get_json()
+check("no year -> all fiscal years", g_all["year"] is None and {2024, 2025} <= {p["fiscalYear"] for p in g_all["procurements"]})
+check("year=2025 -> only 2025 procurements", g25["year"] == 2025 and g25["procurements"] and {p["fiscalYear"] for p in g25["procurements"]} == {2025})
+ids25 = {p["procurementId"] for p in g25["procurements"]}
+check("bids, resolutions and awards belong to the kept procurements",
+      g25["bids"] and all(x["procurementId"] in ids25 for k in ("bids", "resolutions", "awards") for x in g25[k]))
+check("only suppliers that take part in that year", {s["supplierId"] for s in g25["suppliers"]}
+      == {x["supplierId"] for k in ("bids", "awards") for x in g25[k]})
+check("counts match the filtered lists", all(g25["counts"][k] == len(g25[k]) for k in ("procurements", "suppliers", "bids", "awards")))
+check("every year listed with its number of procurements, whatever year is chosen", g_all["years"] == g25["years"]
+      and {y["year"]: y["procurements"] for y in g25["years"]}[2025] == len(g25["procurements"]), g25["years"])
+check("the years together are the whole graph", sum(y["procurements"] for y in g_all["years"]) == len(g_all["procurements"]))
+check("a year without records -> empty graph, not an error", g20["status"] == "success" and not g20["procurements"] and not g20["suppliers"])
+check("invalid year -> 400", all(sec.get(f"/api/graph/{p}?year={y}", headers=H).status_code == 400
+                                 for p in ("sample", "neo4j") for y in ("abc", "1", "2025;DROP", "-2025")))
+check("public cannot read the graph of a year", anon.get("/api/graph/sample?year=2025", headers=H).status_code in (401, 403))
+_, txt = xlsx_text(sec.get("/api/reports/graph.xlsx?year=2024", headers=H))
+check("graph Excel follows the year", "PG-1001" in txt and "PG-1002" not in txt)
+gz = sec.get("/api/graph/sample", headers=dict(H, **{"Accept-Encoding": "gzip"}))
+check("large answers are compressed when the browser accepts it", gz.headers.get("Content-Encoding") == "gzip"
+      and json.loads(gzip.decompress(gz.data)) == g_all and int(gz.headers["Content-Length"]) == len(gz.data))
+check("and sent as they are otherwise", "Content-Encoding" not in sec.get("/api/graph/sample", headers=H).headers)
 
 print(f"\nTOTAL: {sum(RESULTS)}/{len(RESULTS)} passed  (SIMULATED - SQLite stand-in for MariaDB, no Neo4j)")
 sys.exit(0 if all(RESULTS) else 1)

@@ -1,7 +1,8 @@
+import gzip
 import sys
 from pathlib import Path
 
-from flask import Flask, jsonify, send_from_directory
+from flask import Flask, jsonify, request, send_from_directory
 
 import config                                      # backend/config.py (not in Git)
 from db import get_db_connection
@@ -66,6 +67,23 @@ app.register_blueprint(suppliers_bp)     # /api/suppliers
 app.register_blueprint(backup_bp)        # /api/admin/backups
 app.register_blueprint(pmr_gppb_bp)      # /api/reports/pmr-gppb.xlsx
 graph_autosync.start()                   # background MariaDB -> Neo4j sync + one catch-up sync at start-up
+
+
+# The record lists and the knowledge graph are large, repetitive JSON (over 1 MB with 2,000 procurements).
+# Sending them compressed makes them about 10 times smaller, which matters most over the internet.
+COMPRESSED_PATHS = ("/api/procurements", "/api/public/procurements", "/api/graph/sample", "/api/graph/neo4j")
+
+
+@app.after_request
+def compress_large_json(response):
+    if request.path not in COMPRESSED_PATHS or not response.is_json:
+        return response
+    response.vary.add("Accept-Encoding")
+    if (response.status_code == 200 and "Content-Encoding" not in response.headers
+            and request.accept_encodings["gzip"] > 0 and response.content_length and response.content_length > 2048):
+        response.set_data(gzip.compress(response.get_data(), compresslevel=5))
+        response.headers["Content-Encoding"] = "gzip"
+    return response
 
 
 # Serve the existing staff frontend

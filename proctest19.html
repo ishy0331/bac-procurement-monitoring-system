@@ -506,8 +506,13 @@
                 <div class="text-xs font-bold"><i class="fa-solid fa-database mr-1"></i>Neo4j Copy</div>
                 <div class="ds-sub text-[10px] text-gray-500">Super Admin &bull; check the graph database</div>
               </button>
+              <label class="flex items-center gap-1.5 text-gray-700 sm:ml-2">
+                <span class="text-[10px] uppercase tracking-wider font-bold text-gray-500">Fiscal Year</span>
+                <select id="kg-year" class="border border-gray-300 rounded-lg px-2 py-1 bg-white text-xs focus:outline-none focus:border-[#A60E0D]"><option value="">All fiscal years</option></select>
+              </label>
               <div class="ml-auto text-[11px] text-gray-600 flex flex-wrap items-center gap-x-3 gap-y-1">
-                <div id="kg-sample-desc"><button type="button" onclick="window.workspaceManager.exportGraphImage()" class="underline font-semibold hover:text-[#A60E0D] cursor-pointer mr-3"><i class="fa-solid fa-image mr-1"></i>Export graph image (PNG)</button><span class="inline-flex items-center gap-1 mr-2"><select id="kgx-year" class="border border-gray-300 rounded px-1 py-0.5 text-[11px] bg-white"><option value="">All years</option></select><input id="kgx-supplier" list="rf-supplier-list" placeholder="Supplier (optional)" class="border border-gray-300 rounded px-1 py-0.5 text-[11px] w-40" /></span><button type="button" onclick="window.workspaceManager.downloadReport('/api/reports/graph.xlsx', {year: document.getElementById('kgx-year').value, supplier: document.getElementById('kgx-supplier').value.trim()})" class="underline font-semibold hover:text-[#A60E0D] cursor-pointer mr-3"><i class="fa-solid fa-file-excel mr-1"></i>Export graph report (Excel)</button><button type="button" onclick="window.workspaceManager.exportSampleGraph()" class="underline font-semibold hover:text-[#A60E0D] cursor-pointer"><i class="fa-solid fa-file-csv mr-1"></i>Export these records (CSV)</button></div>
+                <button type="button" onclick="window.workspaceManager.exportInteractiveGraph()" class="underline font-semibold hover:text-[#A60E0D] cursor-pointer" title="Saves one file that opens in any browser, with zoom in, zoom out and reset buttons"><i class="fa-solid fa-magnifying-glass-plus mr-1"></i>Export zoomable graph (HTML)</button>
+                <div id="kg-sample-desc"><button type="button" onclick="window.workspaceManager.exportGraphImage()" class="underline font-semibold hover:text-[#A60E0D] cursor-pointer mr-3"><i class="fa-solid fa-image mr-1"></i>Export graph image (PNG)</button><span class="inline-flex items-center gap-1 mr-2"><input id="kgx-supplier" list="rf-supplier-list" placeholder="Supplier (optional)" class="border border-gray-300 rounded px-1 py-0.5 text-[11px] w-40" /></span><button type="button" onclick="window.workspaceManager.downloadReport('/api/reports/graph.xlsx', {year: window.workspaceManager.kgYear, supplier: document.getElementById('kgx-supplier').value.trim()})" class="underline font-semibold hover:text-[#A60E0D] cursor-pointer mr-3"><i class="fa-solid fa-file-excel mr-1"></i>Export graph report (Excel)</button><button type="button" onclick="window.workspaceManager.exportSampleGraph()" class="underline font-semibold hover:text-[#A60E0D] cursor-pointer"><i class="fa-solid fa-file-csv mr-1"></i>Export these records (CSV)</button></div>
                 <div id="kg-neo4j-desc" class="hidden"><span id="kg-neo4j-synced" class="font-semibold text-emerald-900">Last sync: not loaded</span>
                   <button type="button" onclick="window.workspaceManager.loadNeo4jGraph()" class="ml-2 underline font-semibold hover:text-[#A60E0D] cursor-pointer">Reload snapshot</button>
                   <button type="button" onclick="window.workspaceManager.exportNeo4jGraph()" class="ml-2 underline font-semibold hover:text-[#A60E0D] cursor-pointer">Export Neo4j Graph (CSV)</button></div>
@@ -672,6 +677,7 @@
                 <tbody id="pub-opps-body" class="divide-y divide-gray-200"></tbody>
               </table>
             </div>
+            <div id="pager-opps" class="hidden border-t border-gray-200 bg-gray-50 px-4 py-3"></div>
           </div>
 
           <!-- Awarded -->
@@ -698,6 +704,7 @@
                 <tbody id="pub-awards-body" class="divide-y divide-gray-200"></tbody>
               </table>
             </div>
+            <div id="pager-awards" class="hidden border-t border-gray-200 bg-gray-50 px-4 py-3"></div>
           </div>
 
           <!-- Supplier lookup -->
@@ -712,6 +719,7 @@
                 <p class="text-[11px] text-gray-400 mt-2">Shows contracts awarded by the City and published on PhilGEPS. Internal BAC reviews that are still pending are not published here.</p>
               </div>
               <div id="pub-supplier-results" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+              <div id="pager-suppliers" class="hidden border-t border-gray-200 pt-3"></div>
             </div>
           </div>
 
@@ -734,6 +742,7 @@
                 <input id="pub-docs-search" type="text" placeholder="Search reference no. or document..." class="w-full sm:w-64 bg-white border border-gray-300 rounded-lg px-3 py-1.5 text-xs focus:outline-none focus:border-[#A60E0D]" />
               </div>
               <div id="pub-docs-list" class="divide-y divide-gray-100"><div class="px-4 py-6 text-center text-xs text-gray-400">Loading...</div></div>
+              <div id="pager-docs" class="hidden border-t border-gray-200 bg-gray-50 px-4 py-3"></div>
             </div>
           </div>
         </section>
@@ -1094,9 +1103,17 @@
     const MONO = "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
     const _measureCtx = document.createElement('canvas').getContext('2d');
 
+    const _textW = new Map();      // measured widths, so redrawing the graph does not measure the same labels again
     function textW(t, size, weight, fam) {
-      _measureCtx.font = (weight || 400) + ' ' + size + 'px ' + (fam || FONT);
-      return _measureCtx.measureText(String(t)).width;
+      const font = (weight || 400) + ' ' + size + 'px ' + (fam || FONT), key = font + '|' + t;
+      let w = _textW.get(key);
+      if (w === undefined) {
+        _measureCtx.font = font;
+        w = _measureCtx.measureText(String(t)).width;
+        if (_textW.size > 20000) _textW.clear();
+        _textW.set(key, w);
+      }
+      return w;
     }
     function fitLine(t, maxW, size, weight, fam) {
       t = String(t);
@@ -1317,6 +1334,15 @@
       return raw;
     }
     function pushUnique(arr, v) { if (v && !arr.includes(v)) arr.push(v); }
+    // Same for the "records" list of a graph node or edge. The procuring entity is in every record, so the list is
+    // checked through a Set instead of being searched from the start each time.
+    const _recordSets = new WeakMap();
+    function addRecord(item, rec) {
+      if (!rec) return;
+      let seen = _recordSets.get(item);
+      if (!seen) { seen = new Set(item.records); _recordSets.set(item, seen); }
+      if (!seen.has(rec)) { seen.add(rec); item.records.push(rec); }
+    }
 
     function indexGraph(G) {
       G.byId = {}; G.edgeById = {}; G.out = {}; G.in = {};
@@ -1672,12 +1698,12 @@
         let n = nodes.get(id);
         if (!n) { n = { id, type, label, props: {}, records: [], source: 'sample' }; nodes.set(id, n); }
         Object.keys(props || {}).forEach(k => { const v = props[k]; if (v != null && v !== '' && n.props[k] == null) n.props[k] = v; });
-        if (rec != null) pushUnique(n.records, rec);
+        addRecord(n, rec);
         return n;
       };
       const link = (a, type, b, props, rec) => {
         const k = a.id + '|' + type + '|' + b.id;
-        if (edgeIdx[k]) { if (rec != null) pushUnique(edgeIdx[k].records, rec); return edgeIdx[k]; }
+        if (edgeIdx[k]) { addRecord(edgeIdx[k], rec); return edgeIdx[k]; }
         const e = { id: 's' + edges.length, from: a.id, to: b.id, type, props: props || {}, provenance: 'Sample', records: rec != null ? [rec] : [] };
         edges.push(e); edgeIdx[k] = e; return e;
       };
@@ -1709,7 +1735,7 @@
         if (!pj || !sp) return;
         bidById[b.bidId] = b;
         const ref = pj.props.referenceNo;
-        pushUnique(sp.records, ref);
+        addRecord(sp, ref);
         link(sp, 'BID_ON', pj, { amount: b.amount, rank: b.rank == null ? '' : b.rank }, ref);
       });
       (data.resolutions || []).forEach(r => {
@@ -1726,7 +1752,7 @@
         const pj = projById[a.procurementId], sp = supById[a.supplierId];
         if (!pj || !sp) return;
         const ref = pj.props.referenceNo;
-        pushUnique(sp.records, ref);
+        addRecord(sp, ref);
         const an = node('AwardNotice', a.awardId, 'Award Notice ' + a.noticeNo, { noticeNo: a.noticeNo, amount: a.amount, awardDate: a.awardDate,
           published: a.publishedDate, basis: a.basis, lotNo: a.lotNo }, ref);
         link(an, 'FOR_PROJECT', pj, {}, ref);
@@ -1965,7 +1991,7 @@
         [p, ...o(p.id, 'PROCURED_BY'), ...o(p.id, 'IN_CATEGORY'), ...o(p.id, 'USES_MODE'), ...i_(p.id, 'NOTICE_FOR'), ...bids,
           ...i_(p.id, 'RESOLVES'), ...awards, ...sups, ...awards.flatMap(a => o(a.id, 'UNDER_CONTRACT')),
           ...awards.flatMap(a => o(a.id, 'CERTIFIED_BY')), ...sups.flatMap(s => o(s.id, 'REPRESENTED_BY'))]
-          .forEach(n => { if (n) pushUnique(n.records, ref); });
+          .forEach(n => { if (n) addRecord(n, ref); });
         const amounts = awards.map(a => a.props.awardedAmount).filter(v => typeof v === 'number');
         p.derived.awards = awards.length;
         p.derived.awarded = amounts.reduce((t, v) => t + v, 0);
@@ -2053,6 +2079,9 @@
       Category: 13, Mode: 13, Location: 13, Unmapped: 12 };
     const KGF_ICON = { Agency: '', Supplier: '', Person: '', Category: '', Mode: '', Location: '', Unmapped: '', Project: '' };
     const KGF_FA = "'Font Awesome 6 Free', 'Font Awesome 7 Free', 'Font Awesome 5 Free'";
+    const KGF_OPEN_CAP = 40;          // connections drawn when a supplier, entity, category... is opened; the rest wait behind "+N more"
+    const KGF_HL_CAP = 120;           // matches drawn for a search or a quick question (the result list always has all of them)
+    const KG_LIST_CAP = 30;           // connections listed per relationship in the side panel
     const KGF_CAP = 60;               // procurements drawn at the start; the rest wait behind "+N more" nodes per procuring entity
 
     function kgfHash(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0) / 4294967296; }
@@ -2108,7 +2137,14 @@
     const nbOut = (id, type) => KG.out[id].filter(e => e.type === type).map(e => KG.byId[e.to]);
     const nbIn = (id, type) => KG.in[id].filter(e => e.type === type).map(e => KG.byId[e.from]);
     const uniqNodes = arr => [...new Map(arr.filter(Boolean).map(n => [n.id, n])).values()];
-    const edgeBetween = (a, b) => KG.edges.find(e => e.provenance !== 'Inferred' && ((e.from === a && e.to === b) || (e.from === b && e.to === a)));
+    // Only the lines of the node with fewer connections are checked, not every line in the graph.
+    const edgeBetween = (a, b) => {
+      if (!KG.byId[a] || !KG.byId[b]) return undefined;
+      const degree = id => KG.out[id].length + KG.in[id].length;
+      if (degree(a) > degree(b)) [a, b] = [b, a];
+      const stored = e => e.provenance !== 'Inferred';
+      return KG.out[a].find(e => e.to === b && stored(e)) || KG.in[a].find(e => e.from === b && stored(e));
+    };
     function hlPath(hl, ids) {
       ids.forEach((id, i) => {
         if (!id) return;
@@ -2405,6 +2441,129 @@
       }
     ];
 
+    const PAGE_SIZES = [10, 25, 50];      // records per page (the first one is the default)
+    /* ---------- Zoomable graph file (Export zoomable graph) ----------
+       Runs inside the exported file, not in this page: it is written into the file as text, so it uses only what the
+       file contains (the drawing, the zoom buttons and DATA = the details of the drawn nodes and relationships). */
+    function graphFileViewer(DATA) {
+      const svg = document.querySelector('svg.graph'), view = document.getElementById('kg-viewport'), box = document.getElementById('details');
+      const vb = svg.viewBox.baseVal, MIN = 0.5, MAX = Math.max(8, vb.width / 200);
+      let k = 1, x = 0, y = 0;
+      const apply = () => {
+        view.setAttribute('transform', 'translate(' + x.toFixed(2) + ',' + y.toFixed(2) + ') scale(' + k.toFixed(4) + ')');
+        document.getElementById('level').textContent = Math.round(k * 100) + '%';
+        document.getElementById('zoom-in').disabled = k >= MAX;
+        document.getElementById('zoom-out').disabled = k <= MIN;
+      };
+      const point = (cx, cy) => { const p = svg.createSVGPoint(); p.x = cx; p.y = cy; return p.matrixTransform(svg.getScreenCTM().inverse()); };
+      const zoomAt = (cx, cy, factor) => {
+        const p = point(cx, cy), next = Math.min(MAX, Math.max(MIN, k * factor));
+        x = p.x - (p.x - x) * next / k; y = p.y - (p.y - y) * next / k; k = next; apply();
+      };
+      const middle = factor => { const r = svg.getBoundingClientRect(); zoomAt(r.left + r.width / 2, r.top + r.height / 2, factor); };
+      const reset = () => { k = 1; x = 0; y = 0; apply(); };
+      document.getElementById('zoom-in').onclick = () => middle(1.25);
+      document.getElementById('zoom-out').onclick = () => middle(1 / 1.25);
+      document.getElementById('zoom-reset').onclick = reset;
+      svg.addEventListener('wheel', e => { e.preventDefault(); zoomAt(e.clientX, e.clientY, e.deltaY < 0 ? 1.15 : 1 / 1.15); }, { passive: false });
+      document.addEventListener('keydown', e => {
+        if (e.ctrlKey || e.metaKey || e.altKey) return;
+        const step = vb.width / 12, move = { ArrowLeft: [step, 0], ArrowRight: [-step, 0], ArrowUp: [0, step], ArrowDown: [0, -step] }[e.key];
+        if (e.key === '+' || e.key === '=') middle(1.25);
+        else if (e.key === '-') middle(1 / 1.25);
+        else if (e.key === '0') reset();
+        else if (e.key === 'Escape') select(null);
+        else if (move) { x += move[0]; y += move[1]; apply(); }
+        else return;
+        e.preventDefault();
+      });
+
+      // Drag to move; two fingers to zoom; a click without moving selects.
+      const down = new Map();
+      let moved = false, target = null;
+      svg.addEventListener('pointerdown', e => {
+        if (!down.size) { moved = false; target = e.target; }
+        down.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        svg.setPointerCapture(e.pointerId);
+      });
+      svg.addEventListener('pointermove', e => {
+        const was = down.get(e.pointerId);
+        if (!was) return;
+        if (!moved && Math.hypot(e.clientX - was.x, e.clientY - was.y) < 4) return;
+        moved = true;
+        if (down.size === 2) {
+          const other = [...down].find(d => d[0] !== e.pointerId)[1];
+          const before = Math.hypot(was.x - other.x, was.y - other.y) || 1, now = Math.hypot(e.clientX - other.x, e.clientY - other.y);
+          zoomAt((e.clientX + other.x) / 2, (e.clientY + other.y) / 2, now / before);
+        } else if (down.size === 1) {
+          const a = point(was.x, was.y), b = point(e.clientX, e.clientY);
+          x += b.x - a.x; y += b.y - a.y; apply();
+        }
+        down.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      });
+      const up = e => {
+        if (!down.delete(e.pointerId) || down.size || moved || e.type === 'pointercancel') return;
+        const n = target.closest('[data-node]'), l = target.closest('[data-edge]');
+        select(n ? n.dataset.node : l ? l.dataset.edge : null);
+      };
+      svg.addEventListener('pointerup', up);
+      svg.addEventListener('pointercancel', up);
+
+      const add = (parent, tag, text, cls) => { const el = document.createElement(tag); if (text != null) el.textContent = text; if (cls) el.className = cls; parent.appendChild(el); return el; };
+      const pick = (parent, id, text) => { const b = add(parent, 'button', text, 'link'); b.type = 'button'; b.onclick = () => select(id); };
+      const rows = (parent, facts) => { const dl = add(parent, 'dl'); facts.forEach(f => { add(dl, 'dt', f[0]); add(dl, 'dd', f[1]); }); };
+      function select(id) {
+        const node = DATA.nodes[id], edge = DATA.edges[id], nodes = new Set(), edges = new Set();
+        if (node) {
+          nodes.add(id);
+          Object.keys(DATA.edges).forEach(i => { const e = DATA.edges[i]; if (e.from === id || e.to === id) { edges.add(i); nodes.add(e.from); nodes.add(e.to); } });
+        } else if (edge) { edges.add(id); nodes.add(edge.from); nodes.add(edge.to); }
+        const on = !!(node || edge);
+        svg.querySelectorAll('.kg-dim').forEach(el => el.classList.remove('kg-dim'));
+        svg.querySelectorAll('[data-node]').forEach(el => { el.classList.toggle('kg-dim', on && !nodes.has(el.dataset.node)); el.classList.toggle('picked', el.dataset.node === id); });
+        svg.querySelectorAll('[data-edge]').forEach(el => { el.classList.toggle('kg-dim', on && !edges.has(el.dataset.edge)); el.classList.toggle('picked', el.dataset.edge === id); });
+        svg.querySelectorAll('[data-for]').forEach(el => el.classList.toggle('shown', edges.has(el.dataset.for)));
+        box.textContent = '';
+        box.hidden = !on;
+        if (!on) return;
+        const close = add(box, 'button', '×', 'close'); close.type = 'button'; close.setAttribute('aria-label', 'Close details'); close.onclick = () => select(null);
+        if (edge) {
+          add(box, 'p', 'Relationship', 'type'); add(box, 'h2', edge.type.replace(/_/g, ' '));
+          rows(box, edge.facts);
+          add(box, 'h3', 'From'); pick(box, edge.from, DATA.nodes[edge.from].label);
+          add(box, 'h3', 'To'); pick(box, edge.to, DATA.nodes[edge.to].label);
+          return;
+        }
+        add(box, 'p', node.type, 'type'); add(box, 'h2', node.label);
+        rows(box, node.facts);
+        add(box, 'h3', 'Relationships in this drawing (' + edges.size + ')');
+        edges.forEach(i => {
+          const e = DATA.edges[i], out = e.from === id, o = out ? e.to : e.from, line = add(box, 'div', null, 'rel');
+          add(line, 'span', (out ? '' : '← ') + e.type.replace(/_/g, ' ') + (out ? ' →' : ''));
+          pick(line, o, DATA.nodes[o].label);
+        });
+      }
+      apply();
+    }
+    const GRAPH_FILE_CSS = `
+      * { box-sizing: border-box; } html, body { height: 100%; margin: 0; }
+      body { display: flex; flex-direction: column; font: 13px/1.45 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; color: #1f2937; background: #f8fafc; }
+      header { padding: 10px 16px; background: #fff; border-bottom: 3px solid #A60E0D; } header h1 { margin: 0; font-size: 15px; color: #A60E0D; } header p { margin: 2px 0 0; font-size: 12px; color: #4b5563; }
+      main { position: relative; flex: 1; min-height: 0; } svg.graph { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; touch-action: none; user-select: none; } svg.graph:active { cursor: grabbing; }
+      button { font: inherit; cursor: pointer; } button:focus-visible { outline: 3px solid #F2E503; outline-offset: 1px; }
+      .zoom { position: absolute; top: 12px; left: 12px; display: flex; align-items: center; background: #fff; border: 1px solid #d1d5db; border-radius: 10px; overflow: hidden; box-shadow: 0 1px 3px rgba(15,23,42,.15); }
+      .zoom button { height: 36px; min-width: 38px; padding: 0 12px; border: 0; background: none; font-weight: 700; color: #374151; } .zoom button:hover { background: #fdf2f2; color: #A60E0D; } .zoom button:disabled { color: #cbd5e1; cursor: default; background: none; } #zoom-out, #zoom-in { font-size: 18px; } #zoom-reset { border-left: 1px solid #e5e7eb; }
+      #level { min-width: 50px; text-align: center; font-size: 12px; font-weight: 600; color: #4b5563; }
+      .hint { position: absolute; left: 12px; bottom: 12px; max-width: calc(100% - 24px); margin: 0; padding: 4px 10px; font-size: 11px; color: #4b5563; background: rgba(255,255,255,.95); border: 1px solid #e5e7eb; border-radius: 6px; pointer-events: none; }
+      #details { position: absolute; top: 12px; right: 12px; width: min(320px, calc(100% - 24px)); max-height: calc(100% - 24px); overflow: auto; padding: 14px 16px; background: #fff; border: 1px solid #e5e7eb; border-radius: 10px; box-shadow: 0 6px 20px rgba(15,23,42,.14); }
+      #details[hidden] { display: none; } #details h2 { margin: 0 24px 8px 0; font-size: 14px; overflow-wrap: anywhere; } #details h3 { margin: 12px 0 4px; font-size: 12px; color: #4b5563; } #details .type { margin: 0; font-size: 11px; font-weight: 700; color: #A60E0D; }
+      #details dl { margin: 0; } #details dt { font-size: 11px; color: #6b7280; } #details dd { margin: 0 0 6px; font-weight: 600; overflow-wrap: anywhere; } #details .rel { margin-bottom: 6px; } #details .rel span { display: block; font-size: 10px; font-weight: 700; color: #6b7280; }
+      .link { padding: 0; border: 0; background: none; text-align: left; font-weight: 600; color: #A60E0D; } .link:hover { text-decoration: underline; } .close { position: absolute; top: 8px; right: 8px; width: 28px; height: 28px; border: 0; background: none; font-size: 20px; line-height: 1; color: #6b7280; }
+      [data-node], [data-edge] { cursor: pointer; } .kg-dim { opacity: .14; } .sel-ring { opacity: 0; } .selected .sel-ring, .picked .sel-ring { opacity: 1; } .picked .card { stroke: #F2E503; stroke-width: 5; } .picked .edge-line { stroke: #A60E0D; stroke-width: 3; }
+      .kgf-lab { display: none; } .kgf-lab.show, .kgf-lab.shown { display: inline; }
+      @media (max-width: 640px) { #details { top: auto; bottom: 12px; max-height: 45%; } .hint { display: none; } }
+      @media print { .zoom, .hint, #details { display: none; } }`;
+
     const ROLE_KEYS = { 'BAC Secretariat': 'secretariat', 'BAC Member': 'member', 'Super Admin': 'admin' };
     const ROLE_HELP = {
       'BAC Secretariat': 'Encodes PRs, posts ITB/RFQ notices, logs bids, issues NOAs and prepares the PMR.',
@@ -2455,6 +2614,7 @@
 
         this.accounts = [];        // ACCOUNTS: Super Admin only (/api/admin/users)
         this.publicDocs = null;    // PUBLIC documents (/api/public/documents)
+        this.pages = {};           // page number and page size of each paginated list
 
         // Browser-tab activity list (demo). The saved audit trail is the database activity_log table.
         this.activity = [
@@ -2466,6 +2626,7 @@
 
         // Sample City Graph (GET /api/graph/sample, signed-in staff only). Default graph on the Supplier Network page.
         this.kgMode = 'sample';            // 'sample' | 'reference'
+        this.kgYear = '';                  // fiscal year shown in the graph ('' = all); applied by the server
         this.sampleKG = null;
         this.sampleLayouts = null;
         this._sampleState = 'idle';        // idle | loading | loaded | error
@@ -2603,10 +2764,11 @@
 
         document.getElementById('registry-search').addEventListener('input', () => this.renderRegistry());
         document.getElementById('registry-status').addEventListener('change', () => this.renderRegistry());
-        document.getElementById('pub-opp-search').addEventListener('input', () => this.renderPublic());
-        document.getElementById('pub-award-search').addEventListener('input', () => this.renderPublic());
-        document.getElementById('pub-supplier-search').addEventListener('input', () => this.renderSupplierLookup());
-        document.getElementById('pub-docs-search').addEventListener('input', () => this.renderPublicDocuments());
+        document.getElementById('pub-opp-search').addEventListener('input', () => { this.pageState('opps').page = 1; this.renderPublic(); });
+        document.getElementById('pub-award-search').addEventListener('input', () => { this.pageState('awards').page = 1; this.renderPublic(); });
+        document.getElementById('pub-supplier-search').addEventListener('input', () => { this.pageState('suppliers').page = 1; this.renderSupplierLookup(); });
+        document.getElementById('pub-docs-search').addEventListener('input', () => { this.pageState('docs').page = 1; this.renderPublicDocuments(); });
+        this.bindPagers();
         document.getElementById('docs-library-search').addEventListener('keydown', e => { if (e.key === 'Enter') this.loadDocumentLibrary(); });
         document.getElementById('docs-library-type').addEventListener('change', () => this.loadDocumentLibrary());
 
@@ -2708,13 +2870,12 @@
         if (!restored) {
           this.logActivity(this.role, 'Signed in', 'Staff session started for ' + user.full_name + ' (' + this.role + ').', 'info');
         }
+        this.kgMode = 'sample';                         // Knowledge Graph opens on the City records; loaded when the page is opened
         const wanted = restored ? this.pageFromHash() : null;
         this.switchPage(wanted || 'dashboard', { replace: true });   // sign-in does not add a history entry
         this.startInactivityTimer(serverSeenAt);
         this.loadRegistry();                            // fresh copy from the database
         this.loadDashboard();                           // dashboard figures computed by the server
-        this.kgMode = 'sample';                         // Supplier Network opens on the Sample City Graph
-        this.loadSampleGraph();                         // sample records only (data_source = 'sample')
         // Fix A: the public registry may have been blocked (403) while a pending
         // session was active; load it now so the Public Portal page is not empty.
         if (!this.publicRegistry.length) this.loadPublicRegistry();
@@ -3124,6 +3285,9 @@
         this._neo4jRequest++;
         this._neo4jTrailCache = {};
         this.neo4jTrailAward = null;
+        this.kgYear = '';
+        this.kgfState = {};
+        this.fillKGYears([]);
         this.activateKGMode('sample');
         this.dashboard = null;                          // dashboard figures are internal data too
         this.renderDashboard();
@@ -3181,6 +3345,8 @@
         if (pageId === 'app') this.loadApp();
         if (pageId === 'suppliers') this.loadSuppliers();
         if (pageId === 'reports' || pageId === 'network') this.loadReportFilters();
+        if (pageId === 'network') this.ensureKGLoaded();
+        this.renderRegistryRows();                        // drawn on its own page only
         if (pageId === 'procurement' && this.roleKey === 'secretariat') this.loadApprovedAppLines();
         if (!opts.fromHistory) {
           const url = location.pathname + location.search + '#' + pageId;
@@ -3224,8 +3390,11 @@
         this.kgFocus = 1;
         this._kgRaf = null;
         // PhilGEPS reference graph layouts (unchanged); the sample layouts are built when the sample data loads.
-        this.refLayouts = { graph: computeGraphLayout(REF_KG) };
-        this.refLayouts.suppliers = computeSupplierLayout(REF_KG);
+        const rc = {};                     // lazy: this graph is no longer offered in the tab, so nothing is computed at start-up
+        this.refLayouts = {
+          get graph() { return rc.graph || (rc.graph = computeGraphLayout(REF_KG)); },
+          get suppliers() { void this.graph; return rc.suppliers || (rc.suppliers = computeSupplierLayout(REF_KG)); }
+        };
         this.layouts = this.refLayouts;
 
         const contracts = REF_KG.nodes.filter(n => n.type === 'Contract');
@@ -3251,7 +3420,14 @@
       // What opening a node adds, under the current filters. A procurement opens with its own records (reached through
       // shown relationship types) and what they link to; any other node opens with its direct neighbours, each shown
       // together with the procurement it belongs to.
+      // Remembered per node until the graph or the filters change: the procuring entity alone has thousands of connections.
       kgfNeighbours(id, s, own) {
+        const key = [...s.hideT].sort().join() + '|' + [...s.hideR].sort().join();
+        if (s.nbGraph !== KG || s.nbKey !== key) { s.nbGraph = KG; s.nbKey = key; s.nb = new Map(); }
+        if (!s.nb.has(id)) s.nb.set(id, this.kgfFindNeighbours(id, s, own));
+        return s.nb.get(id);
+      }
+      kgfFindNeighbours(id, s, own) {
         const out = new Set(), n = KG.byId[id];
         if (!n) return out;
         const typeOn = x => x && !s.hideT.has(x.type);
@@ -3288,7 +3464,14 @@
         const typeOn = n => n && !s.hideT.has(n.type);
         const vis = new Set(), more = {};
         const forced = new Set([...s.pins]);
-        if (hl) hl.forEach(id => { if (KG.byId[id]) forced.add(id); const e = KG.edgeById[id]; if (e) { forced.add(e.from); forced.add(e.to); } });
+        const matched = new Set(), drawn = new Set();
+        if (hl) hl.forEach(id => {
+          const e = KG.edgeById[id], ns = KG.byId[id] ? [id] : e ? [e.from, e.to] : [];
+          ns.forEach(x => matched.add(x));
+          const extra = ns.filter(x => !drawn.has(x));
+          if (drawn.size + extra.length <= KGF_HL_CAP) extra.forEach(x => { drawn.add(x); forced.add(x); });
+        });
+        if (hl && this.kgSel && KG.byId[this.kgSel]) forced.add(this.kgSel);
         const forcedP = new Set();
         forced.forEach(id => { if (KG.byId[id] && KG.byId[id].type === 'Project') forcedP.add(id); if (own.owner[id]) forcedP.add(own.owner[id]); });
         s.open.forEach(id => { if (KG.byId[id] && KG.byId[id].type === 'Project') forcedP.add(id); });
@@ -3303,23 +3486,39 @@
           const lim = limit[a] + (s.more[a] || 0);
           byAg[a].forEach((p, i) => {
             if (i < lim || forcedP.has(p.id)) { if (typeOn(p) || forcedP.has(p.id)) vis.add(p.id); }
-            else more[a] = (more[a] || 0) + 1;
           });
         });
         // 2. their procuring entities (PROCURED_BY)
         if (!s.hideR.has('Classification')) [...vis].forEach(pid => { const a = own.agencyOf[pid]; if (a && typeOn(KG.byId[a])) vis.add(a); });
-        // 3. opened nodes (a few passes: opening a supplier can show records that are opened too)
+        // 3. opened nodes (a few passes: opening a supplier can show records that are opened too). A procurement shows all
+        //    its records; any other node shows up to KGF_OPEN_CAP more connections, then "+N more".
+        const room = {};
         for (let pass = 0; pass < 4; pass++) {
           let added = false;
           s.open.forEach(id => {
             if (!vis.has(id)) return;
-            this.kgfNeighbours(id, s, own).forEach(o => { if (!vis.has(o)) { vis.add(o); added = true; } });
+            const type = KG.byId[id].type;
+            if (room[id] == null) room[id] = type === 'Project' ? Infinity : KGF_OPEN_CAP + (type === 'Agency' ? 0 : s.more[id] || 0);
+            for (const o of this.kgfNeighbours(id, s, own)) {
+              if (room[id] <= 0) break;
+              if (vis.has(o)) continue;
+              vis.add(o); room[id]--; added = true;
+              if (type !== 'Project' && own.owner[o]) vis.add(own.owner[o]);
+            }
           });
           if (!added) break;
         }
         // 4. pinned and highlighted nodes (search, preset query, inspector links) stay visible, with their procurement
         forced.forEach(id => { if (!KG.byId[id]) return; vis.add(id); if (own.owner[id]) vis.add(own.owner[id]); });
-        return { vis, more };
+        // 5. what is left behind "+N more"
+        if (!s.hideT.has('Project')) ags.forEach(a => { const left = byAg[a].filter(p => !vis.has(p.id)).length; if (left) more[a] = left; });
+        s.open.forEach(id => {
+          const n = KG.byId[id];
+          if (!n || !vis.has(id) || n.type === 'Project' || n.type === 'Agency') return;
+          const left = this.kgfHiddenCount(id, vis);
+          if (left) more[id] = left;
+        });
+        return { vis, more, matched: matched.size, drawn: drawn.size };
       }
 
       kgfHiddenCount(id, vis) {
@@ -3426,7 +3625,8 @@
           .map(e => [idx[e.from], idx[e.to], this.kgfLen(e), isRec(e.from) && isRec(e.to) ? 0.025 : 0.08])
           .concat(moreLinks.filter(([a, b]) => idx[a] != null && idx[b] != null).map(([a, b]) => [idx[a], idx[b], 170, 0.08]));
         const ownerIdx = list.map(id => (own.owner[id] && idx[own.owner[id]] != null ? idx[own.owner[id]] : -1));
-        const iters = anyNew ? (anyOld ? 240 : 400) : 90, CELL = 190;
+        // fewer rounds when very many nodes are shown, so opening more never freezes the page
+        const iters = Math.max(40, Math.min(anyNew ? (anyOld ? 240 : 400) : 90, Math.round(120000 / N))), CELL = 190;
         for (let it = 0; it < iters; it++) {
           const al = 1 - it / iters;
           const grid = new Map();
@@ -3510,7 +3710,7 @@
         let w = x1 - x0, h = y1 - y0;
         if (w < 560) { x0 -= (560 - w) / 2; w = 560; }
         if (h < 380) { y0 -= (380 - h) / 2; h = 380; }
-        const D = { pos: P, vis: V.vis, ids, edges, more: V.more, vb: { x: x0 - 20, y: y0 - 34, w: w + 40, h: h + 96 } };
+        const D = { pos: P, vis: V.vis, ids, edges, more: V.more, matched: V.matched, drawnMatches: V.drawn, vb: { x: x0 - 20, y: y0 - 34, w: w + 40, h: h + 96 } };
         this._kgData = D;
         svg.setAttribute('viewBox', `${D.vb.x} ${D.vb.y} ${D.vb.w} ${D.vb.h}`);
         svg.classList.toggle('kgf-zoomed', this.kgT.k >= 1.8);
@@ -3525,7 +3725,7 @@
         out += `<g id="kg-viewport" transform="translate(${this.kgT.x.toFixed(2)},${this.kgT.y.toFixed(2)}) scale(${this.kgT.k.toFixed(3)})">`;
         const M = KG.meta || {};
         const banner = M.mode === 'reference' ? 'Reference data · PhilGEPS award abstracts from other agencies (not Santa Rosa City records)'
-          : (M.dataLabel || 'Graph data') + (M.mode === 'neo4j' ? ' · Neo4j snapshot from the last sync · recorded relationships only' : ' · records from the system database');
+          : (M.dataLabel || 'Graph data') + (M.mode === 'neo4j' ? ' · Neo4j snapshot from the last sync · recorded relationships only' : ' · records from the system database') + (M.mode === 'reference' ? '' : ' · ' + this.kgYearText());
         out += `<text x="${D.vb.x + 16}" y="${D.vb.y + 20}" font-size="12" font-weight="800" fill="${M.mode === 'neo4j' ? '#065f46' : M.mode === 'reference' ? '#1e3a8a' : '#92400e'}">${esc(banner)}</text>`;
 
         // clusters: an opened procurement and its own records
@@ -3620,10 +3820,11 @@
         });
         Object.keys(V.more).forEach(a => {
           const id = 'kgf-more:' + a, p = P[id]; if (!p) return;
-          const ag = KG.byId[a], cnt = V.more[a];
-          out += `<g class="kgx-btn" data-kgx="more:${esc(a)}" transform="translate(${p.x.toFixed(1)},${p.y.toFixed(1)})"><title>${esc(cnt + ' more procurement' + (cnt === 1 ? '' : 's') + (ag ? ' procured by ' + ag.label : '') + ' · click to show up to 30 more')}</title>`
+          const ag = KG.byId[a], cnt = V.more[a], isAg = !ag || ag.type === 'Agency';
+          const what = (isAg ? 'more procurement' : 'more connection') + (cnt === 1 ? '' : 's');
+          out += `<g class="kgx-btn" data-kgx="more:${esc(a)}" transform="translate(${p.x.toFixed(1)},${p.y.toFixed(1)})"><title>${esc(cnt + ' ' + what + (ag ? (isAg ? ' procured by ' : ' of ') + ag.label : '') + ' · click to show up to 30 more')}</title>`
             + `<circle r="18" fill="#ffffff" stroke="#A60E0D" stroke-width="1.5" stroke-dasharray="4 3"/><text y="4" text-anchor="middle" font-size="10.5" font-weight="800" fill="#A60E0D">+${cnt}</text>`
-            + `<text y="32" text-anchor="middle" font-size="10" font-weight="600" fill="#4b5563" ${halo}>more procurements</text></g>`;
+            + `<text y="32" text-anchor="middle" font-size="10" font-weight="600" fill="#4b5563" ${halo}>${what}</text></g>`;
         });
         out += labs + '</g>';
         svg.innerHTML = out;
@@ -3653,13 +3854,14 @@
         const own = kgfOwnership(KG), s = this.kgfS();
         const shownP = own.projects.filter(p => D.vis.has(p.id)).length, total = own.projects.length;
         el.textContent = shownP + ' of ' + total + ' procurement' + (total === 1 ? '' : 's') + ' · ' + D.vis.size + ' of ' + KG.nodes.length + ' entities shown · '
-          + [...s.open].filter(id => D.vis.has(id)).length + ' open · click a node to open it, click it again to close · yellow badge = connections not shown';
+          + [...s.open].filter(id => D.vis.has(id)).length + ' open · ' + (D.matched > D.drawnMatches ? 'highlighting the first ' + D.drawnMatches + ' of ' + D.matched + ' matching entities'
+            : 'click a node to open it, click it again to close · yellow badge = connections not shown');
       }
 
       kgxNodeClick(id) {
         const n = KG.byId[id]; if (!n) return;
         const s = this.kgfS();
-        if (s.open.has(id)) { if (this.kgSel === id) s.open.delete(id); }
+        if (s.open.has(id)) { if (this.kgSel === id) { s.open.delete(id); if (n.type !== 'Agency') delete s.more[id]; } }
         else {
           const vis = this._kgData && this._kgData.vis ? this._kgData.vis : this.kgfVisible().vis;
           if (this.kgfHiddenCount(id, vis) > 0) { s.open.add(id); s.lastOpen = id; }
@@ -3829,6 +4031,7 @@
         // Each mode shows only its own graph. Neo4j mode never falls back to MariaDB or the sample graph.
         KG = neo ? (this.neo4jKG || EMPTY_NEO4J_KG) : sample ? (this.sampleKG || EMPTY_SAMPLE_KG) : REF_KG;
         this.layouts = neo ? (this.neo4jLayouts || EMPTY_NEO4J_LAYOUTS) : sample ? (this.sampleLayouts || EMPTY_SAMPLE_LAYOUTS) : this.refLayouts;
+        if (KG.years) this.fillKGYears(KG.years);
         this.kgSel = null; this.kgHL = null; this.kgQuery = null;
         this.kgT = { k: 1, x: 0, y: 0 };
         const search = document.getElementById('graph-search'); if (search) search.value = '';
@@ -3841,7 +4044,7 @@
         if (KG.nodes.length) this.renderInspectorOverview();
         else if (neo) document.getElementById('inspector-body').innerHTML = '<p class="text-xs text-gray-500">No Neo4j graph is loaded. <span class="demo-pill neo-pill">Synced City Sample Data</span></p>';
         else document.getElementById('inspector-body').innerHTML = '<p class="text-xs text-gray-500">No sample graph is loaded. <span class="demo-pill">Sample Data</span></p>';
-        if (neo && this._neo4jState === 'idle' && this.roleKey && this.roleKey !== 'public') this.loadNeo4jGraph();
+        if (this.kgPageOpen() && (neo ? this._neo4jState : this._sampleState) === 'idle') this.ensureKGLoaded();
       }
 
       // Everything on the page that depends on which graph is shown.
@@ -3934,7 +4137,8 @@
             ['fa-circle-nodes', KG.nodes.length + ' Neo4j nodes'],
             ['fa-arrow-right-arrow-left', recorded + ' recorded relationships'],
             ['fa-ban', 'No inferred links (recorded only)'],
-            ['fa-clock-rotate-left', 'Snapshot: ' + M.syncedText]
+            ['fa-clock-rotate-left', 'Snapshot: ' + M.syncedText],
+            ['fa-calendar', this.kgYearText()]
           ].concat(unmapped ? [['fa-circle-question', unmapped + ' node(s) with an unmapped label or key']] : [])
            .concat(unknownRels.length ? [['fa-circle-question', 'Relationship types not in the schema: ' + unknownRels.join(', ')]] : [])
            .concat(M.skippedEdges ? [['fa-triangle-exclamation', M.skippedEdges + ' relationship(s) without both end nodes not drawn']] : [])
@@ -3946,7 +4150,8 @@
             ['fa-truck-ramp-box', count('Supplier') + ' suppliers'],
             ['fa-circle-nodes', KG.nodes.length + ' nodes'],
             ['fa-arrow-right-arrow-left', recorded + ' recorded relationships'],
-            ['fa-wand-magic-sparkles', inferred + ' inferred links']
+            ['fa-wand-magic-sparkles', inferred + ' inferred links'],
+            ['fa-calendar', this.kgYearText()]
           ].map(chip).join('') : '');
         } else {
           document.getElementById('kg-ingest').innerHTML = [
@@ -3976,7 +4181,7 @@
           if (st === 'loading') msg = 'Loading the sample graph...';
           else if (st === 'error') { msg = 'The sample graph could not be loaded.'; retry = true; }
           else if (st !== 'loaded') msg = 'Sign in as BAC staff to load the sample graph.';
-          else if (!KG.nodes.length) msg = 'No sample records are available.';
+          else if (!KG.nodes.length) msg = this.kgYear ? 'No records for fiscal year ' + this.kgYear + '.' : 'No sample records are available.';
           else if (this.kgView === 'trail' && !this.sampleTrailAward) msg = 'No sample award notice to trace.';
         } else if (this.kgMode === 'neo4j') {
           const st = this._neo4jState, err = this._neo4jError;
@@ -3987,6 +4192,7 @@
             retry = true;
           }
           else if (st !== 'loaded') msg = 'Sign in as BAC staff to load the Neo4j graph.';
+          else if (!KG.nodes.length && this.kgYear) msg = 'The synced Neo4j graph has no records for fiscal year ' + this.kgYear + '.';
           else if (!KG.nodes.length) msg = 'The synced Neo4j graph is empty (last sync: ' + KG.meta.syncedText + ').';
           else if (this.kgView === 'trail' && !this.neo4jTrailAward) msg = 'No synced award notice to trace.';
         }
@@ -4006,7 +4212,7 @@
         if (this.kgMode === 'sample') this.renderKGStatus();
         let response, result;
         try {
-          response = await fetch('/api/graph/sample', { credentials: 'same-origin' });
+          response = await fetch(this.kgUrl('/api/graph/sample'), { credentials: 'same-origin' });
           result = await response.json().catch(() => ({}));
         } catch (error) {
           if (request !== this._sampleRequest) return;
@@ -4029,6 +4235,7 @@
         }
         try {
           this.sampleKG = buildSampleCityGraph(result);
+          this.sampleKG.years = result.years;
           const sg = this.sampleKG, sc = {};      // lazy: only the Full graph and Supplier Network views use these
           this.sampleLayouts = {
             get graph() { return sc.graph || (sc.graph = computeSampleLayout(sg)); },
@@ -4087,10 +4294,85 @@
 
       // CSV extract of the Sample City Graph, labelled as sample data (separate from the PhilGEPS reference extract).
       // Reports page: City records graph (loads it first if the graph page was never opened)
+      // The icon font as text, so an exported drawing shows the same icons on any computer. '' when it cannot be read.
+      async kgIconFontCss() {
+        if (this._kgFontCss != null) return this._kgFontCss;
+        try {
+          const res = await fetch('/vendor/fontawesome/webfonts/fa-solid-900.woff2');
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          const blob = await res.blob();
+          const data = await new Promise((done, fail) => { const r = new FileReader(); r.onload = () => done(String(r.result).split(',')[1]); r.onerror = fail; r.readAsDataURL(blob); });
+          this._kgFontCss = `@font-face{font-family:'Font Awesome 6 Free';font-weight:900;src:url(data:font/woff2;base64,${data}) format('woff2');}`;
+        } catch (error) {
+          console.warn('Icon font not added to the exported graph:', error);
+          return '';
+        }
+        return this._kgFontCss;
+      }
+
+      saveBlob(blob, name) {
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(blob);
+        link.download = name;
+        document.body.appendChild(link); link.click(); link.remove();
+        setTimeout(() => URL.revokeObjectURL(link.href), 2000);
+      }
+      kgFileName(ext) { return 'Knowledge_Graph_SantaRosa_' + (this.kgYear ? 'FY' + this.kgYear + '_' : '') + todayISO() + '.' + ext; }
+      kgDrawn() {
+        const svg = document.getElementById('kg-svg');
+        if (svg && KG.nodes.length && svg.querySelector('[data-node]')) return svg;
+        this.showToast('Open the graph first.', 'warn');
+        return null;
+      }
+
+      // The drawing on screen (same nodes, positions, labels and lines) as one file that opens in any browser without
+      // the system: zoom in, zoom out and reset buttons, drag to move, click a node or line for its details.
+      async exportInteractiveGraph() {
+        const src = this.kgDrawn();
+        if (!src) return;
+        const clone = src.cloneNode(true), DATA = { nodes: {}, edges: {} }, M = KG.meta || {};
+        const text = v => String(v == null || v === '' ? '—' : v);
+        clone.removeAttribute('id'); clone.removeAttribute('style');
+        clone.setAttribute('class', 'graph');
+        clone.querySelector('#kg-viewport').removeAttribute('transform');         // starts at the default zoom: everything visible
+        clone.querySelectorAll('[data-node]').forEach(el => {
+          const n = KG.byId[el.dataset.node], type = KGF_TYPE_LABEL[n.type] || NODE_TYPES[n.type].label, title = el.querySelector('title');
+          DATA.nodes[n.id] = { type, label: n.label, facts: this.kgFacts(n).map(([k, v]) => [text(k), text(v)]) };
+          if (title) title.textContent = type + ': ' + n.label;
+        });
+        const lines = [...clone.querySelectorAll('[data-edge]')];
+        lines.forEach(el => {
+          const e = KG.edgeById[el.dataset.edge];
+          DATA.edges[e.id] = { type: e.type, from: e.from, to: e.to, facts: Object.keys(e.props || {}).filter(k => e.props[k] !== '' && e.props[k] != null)
+            .map(k => [k.charAt(0).toUpperCase() + k.slice(1), text(/amount|total/i.test(k) && typeof e.props[k] === 'number' ? peso(e.props[k]) : e.props[k])])
+            .concat([['Source', e.provenance === 'Inferred' ? 'Inferred, not a stored record' : 'Recorded']]) };
+        });
+        const drawn = (this._kgData && this._kgData.drawn) || [];
+        clone.querySelectorAll('[data-lk]').forEach(el => { const d = drawn[Number(el.dataset.lk)]; if (d) el.setAttribute('data-for', d.e.id); });
+        clone.querySelectorAll('[data-kgx]').forEach(el => {                      // "+N more" is only a count in the file
+          el.removeAttribute('data-kgx'); el.removeAttribute('class');
+          const t = el.querySelector('title'); if (t) t.textContent = t.textContent.split(' · ')[0] + ' (not in this file)';
+        });
+        const font = await this.kgIconFontCss();
+        const count = (n, one, many) => n.toLocaleString('en-PH') + ' ' + (n === 1 ? one : many);
+        const about = this.kgYearText() + ' · ' + count(Object.keys(DATA.nodes).length, 'entity', 'entities') + ' and ' + count(lines.length, 'relationship', 'relationships')
+          + ' shown · ' + (M.dataLabel || '') + ' · exported ' + new Date().toLocaleString('en-PH');
+        const html = `<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Procurement Knowledge Graph - ${esc(this.kgYearText())}</title><style>${font}${GRAPH_FILE_CSS}</style></head>
+<body><header><h1>City of Santa Rosa - Bids and Awards Committee</h1><p><strong>Procurement Knowledge Graph</strong> · ${esc(about)}</p></header>
+<main>${new XMLSerializer().serializeToString(clone)}
+<div class="zoom" role="group" aria-label="Zoom"><button type="button" id="zoom-out" aria-label="Zoom out" title="Zoom out">−</button><span id="level" aria-live="polite">100%</span><button type="button" id="zoom-in" aria-label="Zoom in" title="Zoom in">+</button><button type="button" id="zoom-reset" title="Back to the default zoom">Reset</button></div>
+<p class="hint">Scroll to zoom, drag to move, click a node or line for its details</p><aside id="details" aria-label="Selected record" hidden></aside></main>
+<script>(${graphFileViewer.toString()})(${JSON.stringify(DATA).replace(/</g, '\\u003c')});<\/script></body></html>`;
+        this.saveBlob(new Blob([html], { type: 'text/html;charset=utf-8' }), this.kgFileName('html'));
+        this.showToast('Zoomable graph saved. Open the file in any browser.', 'ok');
+      }
+
       // The graph exactly as shown (current view, zoom and layout) saved as a PNG with a title band.
-      exportGraphImage() {
-        const src = document.getElementById('kg-svg');
-        if (!src || !src.querySelector('*')) { this.showToast('Open the graph first.', 'warn'); return; }
+      async exportGraphImage() {
+        const src = this.kgDrawn();
+        if (!src) return;
         const box = src.getBoundingClientRect();
         const w = Math.max(400, Math.round(box.width)), h = Math.max(300, Math.round(box.height));
         const clone = src.cloneNode(true);
@@ -4099,10 +4381,15 @@
         a.forEach((el, i) => { const cs = getComputedStyle(el); b[i].setAttribute('style', props.map(k => k + ':' + cs.getPropertyValue(k)).join(';')); });
         clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
         clone.setAttribute('width', w); clone.setAttribute('height', h);
+        const shownAt = this.svgScale() * this.kgT.k;                             // how large the labels are on screen
+        const font = document.createElementNS('http://www.w3.org/2000/svg', 'style');
+        font.textContent = await this.kgIconFontCss();
+        clone.prepend(font);
         const url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(clone)], { type: 'image/svg+xml;charset=utf-8' }));
         const img = new Image();
         img.onload = () => {
-          const scale = 2, band = 56;
+          // Small on screen = saved with more pixels, so the labels can be read when the picture is enlarged.
+          const band = 56, scale = Math.min(Math.max(2, Math.min(6, 2 / Math.max(shownAt, 0.1))), Math.sqrt(40e6 / (w * (h + band))));
           const c = document.createElement('canvas');
           c.width = w * scale; c.height = (h + band) * scale;
           const g = c.getContext('2d');
@@ -4110,15 +4397,11 @@
           g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h + band);
           g.fillStyle = '#A60E0D'; g.font = 'bold 14px Arial'; g.fillText('City of Santa Rosa - Bids and Awards Committee', 14, 22);
           g.fillStyle = '#333333'; g.font = '11px Arial';
-          g.fillText('Procurement Knowledge Graph - exported ' + new Date().toLocaleString('en-PH'), 14, 40);
+          g.fillText('Procurement Knowledge Graph - ' + this.kgYearText() + ' - exported ' + new Date().toLocaleString('en-PH'), 14, 40);
           g.drawImage(img, 0, band, w, h);
           URL.revokeObjectURL(url);
           c.toBlob(blob => {
-            const link = document.createElement('a');
-            link.href = URL.createObjectURL(blob);
-            link.download = 'Knowledge_Graph_SantaRosa_' + new Date().toISOString().slice(0, 10) + '.png';
-            document.body.appendChild(link); link.click(); link.remove();
-            setTimeout(() => URL.revokeObjectURL(link.href), 2000);
+            this.saveBlob(blob, this.kgFileName('png'));
             this.showToast('Graph image saved.', 'ok');
           }, 'image/png');
         };
@@ -4127,19 +4410,28 @@
       }
 
       async exportCityGraph() {
+        // Reports page: always every fiscal year, whatever year is chosen on the Knowledge Graph page
+        if (this.kgYear) {
+          let G = null;
+          try {
+            const res = await fetch('/api/graph/sample', { credentials: 'same-origin' }), data = await res.json();
+            if (res.ok && data.status === 'success') G = buildSampleCityGraph(data);
+          } catch (error) { console.error('Failed to load the graph for export:', error); }
+          this.exportSampleGraph(G, 'All fiscal years');
+          return;
+        }
         if (this._sampleState !== 'loaded') await this.loadSampleGraph();
         this.exportSampleGraph();
       }
 
-      exportSampleGraph() {
-        const G = this.sampleKG;
-        if (!G || this._sampleState !== 'loaded') {
+      exportSampleGraph(G = this._sampleState === 'loaded' ? this.sampleKG : null, years = this.kgYearText()) {
+        if (!G) {
           this.showToast('The City graph could not be loaded. Open the Knowledge Graph page and try again.', 'warn');
           return;
         }
         const M = G.meta;
         const rows = [['CITY GRAPH DATA: ' + (M.notice || 'Fictional sample procurement records for demonstration only. They are not Santa Rosa City procurement records.')],
-          ['Data source: ' + sourceText(M.dataSources)], [],
+          ['Data source: ' + sourceText(M.dataSources)], ['Fiscal year: ' + years], [],
           ['NODES'], ['Node ID', 'Type', 'Label', 'Properties', 'Sample procurements']];
         G.nodes.forEach(n => rows.push([n.id, n.type, n.label,
           Object.keys(n.props).map(k => k + ': ' + (Array.isArray(n.props[k]) ? n.props[k].join(' / ') : n.props[k])).join(' | '),
@@ -4163,7 +4455,7 @@
         if (this.kgMode === 'neo4j') this.renderKGStatus();
         let response, result;
         try {
-          response = await fetch('/api/graph/neo4j', { credentials: 'same-origin' });
+          response = await fetch(this.kgUrl('/api/graph/neo4j'), { credentials: 'same-origin' });
           result = await response.json().catch(() => ({}));
         } catch (error) {
           if (request !== this._neo4jRequest) return;
@@ -4188,6 +4480,7 @@
         let G, layouts;
         try {
           G = buildNeo4jGraph(result);
+          G.years = result.years;
           layouts = computeNeo4jLayouts(G);
         } catch (error) {
           console.error('Could not build the Neo4j graph:', error);
@@ -4309,7 +4602,7 @@
         const M = G.meta;
         const rows = [['NEO4J SNAPSHOT: ' + (M.notice || 'Synced copy of the fictional sample procurement records; not live data.')],
           ['Data label: ' + M.dataLabel + ' | Neo4j database: ' + (M.database || '—') + ' | Last sync: ' + M.syncedText + (M.sync && M.sync.lastSyncedAt ? ' (' + M.sync.lastSyncedAt + ')' : '')],
-          ['Only relationships recorded in Neo4j are listed; no inferred links.'], [],
+          ['Only relationships recorded in Neo4j are listed; no inferred links.'], ['Fiscal year: ' + this.kgYearText()], [],
           ['NODES'], ['Node ID', 'Neo4j label', 'Display type', 'Label', 'Properties']];
         G.nodes.forEach(n => rows.push([n.apiId, n.neo4jLabel, NODE_TYPES[n.type].label, n.label,
           Object.keys(n.props).sort().map(k => k + ': ' + (Array.isArray(n.props[k]) ? n.props[k].join(' / ') : n.props[k])).join(' | ')]));
@@ -4326,6 +4619,7 @@
         const svg = document.getElementById('kg-svg');
 
         document.querySelectorAll('.kg-view').forEach(b => b.addEventListener('click', () => this.switchKGView(b.getAttribute('data-view'))));
+        document.getElementById('kg-year').addEventListener('change', e => this.setKGYear(e.target.value));
         document.querySelectorAll('.kg-mode').forEach(b => b.addEventListener('click', () => this.activateKGMode(b.getAttribute('data-kg-mode'))));
         document.querySelectorAll('[data-layer]').forEach(cb => cb.addEventListener('change', () => {
           this.kgLayers[cb.getAttribute('data-layer')] = cb.checked;
@@ -4420,7 +4714,8 @@
         const ctm = svg.getScreenCTM(); if (!ctm) return;
         const pt = svg.createSVGPoint(); pt.x = clientX; pt.y = clientY;
         const p = pt.matrixTransform(ctm.inverse());
-        const k = this.kgT.k, nk = Math.min(3.5, Math.max(0.35, k * factor));
+        const D = this._kgData, most = Math.max(3.5, D ? D.vb.w / 400 : 0);    // a wide graph can be zoomed until its labels are readable
+        const k = this.kgT.k, nk = Math.min(most, Math.max(0.35, k * factor));
         this.kgT.x = p.x - (p.x - this.kgT.x) * (nk / k);
         this.kgT.y = p.y - (p.y - this.kgT.y) * (nk / k);
         this.kgT.k = nk;
@@ -4845,6 +5140,17 @@
           <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${T.color}"></span><span>${esc(nodeLabel(node))}</span></button>`;
       }
 
+      // Long lists are cut in the side panel: thousands of buttons would slow the whole page.
+      chipList(nodes) {
+        const left = nodes.length - KG_LIST_CAP;
+        return nodes.slice(0, KG_LIST_CAP).map(x => this.chip(x)).join('')
+          + (left > 0 ? `<span class="text-[11px] text-gray-500 self-center">and ${left.toLocaleString('en-PH')} more</span>` : '');
+      }
+      shortList(items) {
+        const left = items.length - KG_LIST_CAP;
+        return items.slice(0, KG_LIST_CAP).join(', ') + (left > 0 ? ' and ' + left.toLocaleString('en-PH') + ' more' : '');
+      }
+
       renderNodeInspector(n) {
         const T = NODE_TYPES[n.type];
         const facts = this.kgFacts(n);
@@ -4875,7 +5181,7 @@
             <div class="min-w-0">
               <h4 class="text-[10px] font-bold uppercase tracking-wider text-gray-500 mb-1">Properties</h4>
               <div class="divide-y divide-gray-100">${facts.map(([k, v]) => this.inspectorRow(k, v)).join('')}</div>
-              <div class="text-[10px] text-gray-500 mt-2">${esc(M.sourceHeading)}: <span class="font-mono text-gray-700">${esc(sourceNos.join(', '))}</span></div>
+              <div class="text-[10px] text-gray-500 mt-2">${esc(M.sourceHeading)}: <span class="font-mono text-gray-700">${esc(this.shortList(sourceNos))}</span></div>
             </div>
             <div class="min-w-0">`;
         if (budget) {
@@ -4896,7 +5202,7 @@
                 ${keys.map(k => `
                   <div>
                     <div class="text-[10px] font-mono font-bold ${groups[k].inferred ? 'text-amber-700' : 'text-gray-500'} mb-1">${esc(k)}${groups[k].inferred ? ' (inferred)' : ''}</div>
-                    <div class="flex flex-wrap gap-1.5">${groups[k].items.map(x => this.chip(x)).join('')}</div>
+                    <div class="flex flex-wrap gap-1.5">${this.chipList(groups[k].items)}</div>
                   </div>`).join('')}
               </div>
             </div>
@@ -4935,7 +5241,7 @@
               <h4 class="text-[10px] font-bold uppercase tracking-wider text-gray-500 mb-1">Edge properties</h4>
               <div class="divide-y divide-gray-100">
                 ${props.length ? props.map(([k, v]) => this.inspectorRow(k, v)).join('') : '<div class="py-1.5 text-gray-400">No properties</div>'}
-                ${sourceNos.length ? this.inspectorRow(M.sourceHeading, sourceNos.join(', ')) : ''}
+                ${sourceNos.length ? this.inspectorRow(M.sourceHeading, this.shortList(sourceNos)) : ''}
               </div>
             </div>
             <div class="min-w-0">
@@ -4967,7 +5273,7 @@
             </div>
             <div class="min-w-0">
               <h4 class="text-[10px] font-bold uppercase tracking-wider text-gray-500 mb-1.5">${esc(M.mergedHeading)}</h4>
-              <div class="flex flex-wrap gap-1.5">${merged.map(n => this.chip(n)).join('')}</div>
+              <div class="flex flex-wrap gap-1.5">${this.chipList(merged)}</div>
               <p class="text-[11px] text-gray-500 mt-3 leading-relaxed">${esc(M.overviewNote)}</p>
             </div>
           </div>`;
@@ -4999,13 +5305,26 @@
             <div class="overflow-x-auto thin-scroll border border-gray-200 rounded-lg">
               <table class="w-full min-w-[420px] text-left text-[11px] text-gray-600">
                 <thead class="bg-gray-50 text-[10px] uppercase tracking-wider text-gray-500"><tr>${res.cols.map(c => `<th class="px-2.5 py-2 whitespace-nowrap">${esc(c)}</th>`).join('')}</tr></thead>
-                <tbody class="divide-y divide-gray-100">${res.rows.length ? res.rows.map(r => `<tr data-goto="${esc(r.goto)}" class="hover:bg-red-50/50 cursor-pointer align-top">${r.cells.map((c, i) => `<td class="px-2.5 py-2 ${i === 0 ? 'font-semibold text-gray-900' : ''}">${esc(c)}</td>`).join('')}</tr>`).join('') : `<tr><td colspan="${res.cols.length}" class="px-2.5 py-4 text-center text-gray-400">No matches</td></tr>`}</tbody>
+                <tbody id="kg-query-rows" class="divide-y divide-gray-100"></tbody>
               </table>
             </div>
+            <div id="pager-query" class="hidden"></div>
             <p class="text-[10px] text-gray-400">Click a row to inspect the entity. The matching subgraph is highlighted on the canvas.</p>
           </div>`;
+        this._kgRows = res.rows;
+        this._kgCols = res.cols.length;
+        this.pageState('query').page = 1;
+        this.renderQueryRows();
         this.renderKG();
         this.renderInspectorOverview();
+      }
+
+      renderQueryRows() {
+        const box = document.getElementById('kg-query-rows');
+        if (!box) return;
+        const rows = this.pageRows('query', this._kgRows);
+        box.innerHTML = rows.length ? rows.map(r => `<tr data-goto="${esc(r.goto)}" class="hover:bg-red-50/50 cursor-pointer align-top">${r.cells.map((c, i) => `<td class="px-2.5 py-2 ${i === 0 ? 'font-semibold text-gray-900' : ''}">${esc(c)}</td>`).join('')}</tr>`).join('') : `<tr><td colspan="${this._kgCols}" class="px-2.5 py-4 text-center text-gray-400">No matches</td></tr>`;
+        this.renderPager('query', this._kgRows.length, 'results');
       }
 
       searchNode() {
@@ -5026,6 +5345,8 @@
         }
         if (this.kgView !== 'graph') { this.kgView = 'graph'; this.syncViewTabs(); }
         if (!this.kgxExplore()) hits.forEach(n => { if (LAYER_OF[n.type] && !this.kgLayers[LAYER_OF[n.type]]) this.setLayer(LAYER_OF[n.type], true); });
+        const order = ['Supplier', 'Agency', 'Person', 'Project', 'Resolution', 'AwardNotice', 'Contract', 'Category', 'Mode', 'Location', 'BidNotice', 'Bid', 'Unmapped'];
+        hits.sort((a, b) => order.indexOf(a.type) - order.indexOf(b.type));      // the best matches come first
         const hl = new Set(hits.map(n => n.id));
         // include the direct links of each hit so the context stays visible
         hits.forEach(n => KG.out[n.id].concat(KG.in[n.id]).filter(e => e.provenance !== 'Inferred').forEach(e => { hl.add(e.id); hl.add(e.from); hl.add(e.to); }));
@@ -5033,14 +5354,12 @@
         this.kgQuery = null;
         document.getElementById('kg-query-result').innerHTML = '';
         document.querySelectorAll('.kg-query').forEach(b => b.classList.remove('border-[#A60E0D]', 'bg-red-50'));
-        const order = ['Supplier', 'Agency', 'Person', 'Project', 'Resolution', 'AwardNotice', 'Contract', 'Category', 'Mode', 'Location', 'BidNotice', 'Bid', 'Unmapped'];
-        hits.sort((a, b) => order.indexOf(a.type) - order.indexOf(b.type));
         this.kgView = 'graph';
         this.renderKG();
         this.selectKG(hits[0].id, { noScroll: true });
         this.centerOnKG(hits[0].id, 1.25);
         msg.className = 'text-[11px] font-semibold text-emerald-700';
-        msg.textContent = hits.length + ' matching ' + (hits.length === 1 ? 'entity' : 'entities') + ' highlighted' + scope + ' with their direct links. Showing ' + nodeLabel(hits[0]) + '.';
+        msg.textContent = hits.length + ' matching ' + (hits.length === 1 ? 'entity' : 'entities') + ' found' + scope + '. ' + (hits.length > KGF_HL_CAP ? 'The first ' + KGF_HL_CAP + ' are highlighted; type more words to narrow the search.' : 'Highlighted with their direct links.') + ' Showing ' + nodeLabel(hits[0]) + '.';
       }
 
       clearSearch() {
@@ -5143,8 +5462,39 @@
           else this.showToast(g.message, g.synced ? 'ok' : 'warn');
         }
         if (!this.roleKey || this.roleKey === 'public') return;
-        this.loadSampleGraph();
-        if (this._neo4jState && this._neo4jState !== 'idle') this.loadNeo4jGraph();
+        this.kgDataChanged();
+      }
+
+      kgPageOpen() { return !document.getElementById('page-network').classList.contains('hidden'); }
+
+      // The graph on screen is loaded when its page is opened, not at sign-in.
+      ensureKGLoaded() {
+        if (this.kgMode === 'neo4j') { if (this._neo4jState === 'idle') this.loadNeo4jGraph(); }
+        else if (this._sampleState === 'idle' || this._sampleState === 'error') this.loadSampleGraph();
+      }
+
+      // Saved records or the fiscal year changed: load the graph again now if it is on screen, otherwise when it is next opened.
+      kgDataChanged() {
+        this._sampleRequest++; this._neo4jRequest++;       // drop answers still on their way
+        this._sampleState = 'idle'; this._neo4jState = 'idle';
+        if (this.kgPageOpen()) this.ensureKGLoaded();
+      }
+
+      setKGYear(year) {
+        this.kgYear = year;
+        // Opened, pinned and moved nodes belong to the previous selection; the type and relationship filters stay.
+        Object.values(this.kgfState || {}).forEach(s => { s.open.clear(); s.pins.clear(); s.fixed.clear(); s.more = {}; s.pos = {}; s.sig = ''; s.lastOpen = null; });
+        this.kgDataChanged();
+      }
+      kgYearText() { return this.kgYear ? 'Fiscal year ' + this.kgYear : 'All fiscal years'; }
+      kgUrl(path) { return path + (this.kgYear ? '?year=' + encodeURIComponent(this.kgYear) : ''); }
+
+      fillKGYears(years) {
+        const list = Array.isArray(years) ? years : [], sel = document.getElementById('kg-year');
+        const missing = this.kgYear && !list.some(y => String(y.year) === this.kgYear) ? [{ year: this.kgYear, procurements: 0 }] : [];
+        sel.innerHTML = '<option value="">All fiscal years</option>'
+          + list.concat(missing).map(y => `<option value="${esc(y.year)}">FY ${esc(y.year)} (${Number(y.procurements).toLocaleString('en-PH')})</option>`).join('');
+        sel.value = this.kgYear;
       }
 
       async appendNewLedgerItem(confirmedSimilar) {
@@ -5958,8 +6308,28 @@
 
       renderRegistry() {
         this.renderSidebarStatus();
+        this.renderRegistryRows();
+
+        const queue = document.getElementById('member-queue');
+        const pending = this.registry.filter(r => r.status === 'Under Evaluation');
+        queue.innerHTML = pending.length ? pending.map(r => `
+          <div class="border border-gray-200 rounded-lg p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-gray-50">
+            <div class="min-w-0">
+              <div class="text-xs font-bold text-gray-900 break-words"><span class="font-mono text-[#A60E0D] mr-1.5">${esc(r.id)}</span>${esc(r.title)}</div>
+              <div class="text-[11px] text-gray-500 mt-0.5">${r.bids || 0} bid(s) • Lowest calculated: <strong>${esc(r.bidder || '—')}</strong> at <span class="font-mono">${r.bidAmount ? esc(peso(r.bidAmount)) : '—'}</span> vs ABC <span class="font-mono">${esc(peso(r.abc))}</span></div>
+            </div>
+            <button type="button" onclick="window.workspaceManager.logResolution('${r.id}')" class="shrink-0 inline-flex items-center gap-1.5 bg-[#A60E0D] hover:bg-[#8a0b0a] text-[#F2E503] px-3 py-1.5 rounded-md text-[11px] font-bold cursor-pointer"><i class="fa-solid fa-gavel"></i>Review &amp; Log Resolution</button>
+          </div>`).join('') : '<div class="text-xs text-gray-400 border border-dashed border-gray-300 rounded-lg p-4 text-center">No projects are awaiting committee resolution.</div>';
+      }
+
+      // The table is kept in the page only while its own page is open: thousands of hidden rows slowed every other page.
+      renderRegistryRows() {
         const tbody = document.getElementById('ledger-table-body');
         if (!tbody) return;
+        if (document.getElementById('page-procurement').classList.contains('hidden')) {
+          if (tbody.firstChild) tbody.innerHTML = '';
+          return;
+        }
         const term = (document.getElementById('registry-search').value || '').toLowerCase().trim();
         const stage = document.getElementById('registry-status').value;
         const rows = this.registry.filter(r => {
@@ -5994,17 +6364,6 @@
         }).join('') : `<tr><td colspan="7" class="px-4 py-8 text-center text-gray-400">No registry items match the current filter.</td></tr>`;
 
         document.getElementById('registry-count').textContent = rows.length + ' of ' + this.registry.length + ' items';
-
-        const queue = document.getElementById('member-queue');
-        const pending = this.registry.filter(r => r.status === 'Under Evaluation');
-        queue.innerHTML = pending.length ? pending.map(r => `
-          <div class="border border-gray-200 rounded-lg p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-gray-50">
-            <div class="min-w-0">
-              <div class="text-xs font-bold text-gray-900 break-words"><span class="font-mono text-[#A60E0D] mr-1.5">${esc(r.id)}</span>${esc(r.title)}</div>
-              <div class="text-[11px] text-gray-500 mt-0.5">${r.bids || 0} bid(s) • Lowest calculated: <strong>${esc(r.bidder || '—')}</strong> at <span class="font-mono">${r.bidAmount ? esc(peso(r.bidAmount)) : '—'}</span> vs ABC <span class="font-mono">${esc(peso(r.abc))}</span></div>
-            </div>
-            <button type="button" onclick="window.workspaceManager.logResolution('${r.id}')" class="shrink-0 inline-flex items-center gap-1.5 bg-[#A60E0D] hover:bg-[#8a0b0a] text-[#F2E503] px-3 py-1.5 rounded-md text-[11px] font-bold cursor-pointer"><i class="fa-solid fa-gavel"></i>Review &amp; Log Resolution</button>
-          </div>`).join('') : '<div class="text-xs text-gray-400 border border-dashed border-gray-300 rounded-lg p-4 text-center">No projects are awaiting committee resolution.</div>';
       }
 
       findItem(id) { return this.registry.find(r => r.id === id); }
@@ -6291,7 +6650,8 @@
         if (docs.error) { box.innerHTML = `<div class="px-4 py-6 text-center text-xs text-gray-400">${esc(docs.error)}</div>`; return; }
         const term = (document.getElementById('pub-docs-search').value || '').toLowerCase().trim();
         const rows = docs.filter(d => !term || [d.reference, d.title, d.docType, d.procurementTitle].join(' ').toLowerCase().includes(term));
-        box.innerHTML = rows.length ? rows.map(d => `
+        this.renderPager('docs', rows.length, 'documents');
+        box.innerHTML = rows.length ? this.pageRows('docs', rows).map(d => `
           <div class="px-4 py-3 flex items-start justify-between gap-3">
             <div class="min-w-0"><div class="text-xs font-bold text-gray-800">${esc(d.title)}</div>
               <div class="text-[11px] text-gray-500"><span class="font-mono text-[#A60E0D] font-semibold">${esc(d.reference)}</span> • ${esc(d.procurementTitle)}</div>
@@ -6329,7 +6689,7 @@
           if (!res.ok || d.status !== 'success') return;
           const fill = (id, list, first) => { const e = document.getElementById(id); if (!e) return; const keep = e.value;
             e.innerHTML = `<option value="">${first}</option>` + list.map(x => `<option value="${esc(x)}">${esc(x)}</option>`).join(''); e.value = keep; };
-          fill('rf-year', d.years, 'All years'); fill('kgx-year', d.years, 'All years'); fill('rf-mode', d.modes, 'All modes'); fill('rf-category', d.categories, 'All'); fill('rf-status', d.statuses, 'All');
+          fill('rf-year', d.years, 'All years'); fill('rf-mode', d.modes, 'All modes'); fill('rf-category', d.categories, 'All'); fill('rf-status', d.statuses, 'All');
           const dl = document.getElementById('rf-supplier-list');
           if (dl) dl.innerHTML = d.suppliers.map(x => `<option value="${esc(x)}"></option>`).join('');
         } catch (e) { /* filters stay at "All" */ }
@@ -7365,6 +7725,69 @@
         if (onClose) onClose();
       }
 
+      /* ===== Pagination (public portal lists and quick-question results) ===== */
+      pageState(key) { return this.pages[key] || (this.pages[key] = { page: 1, size: 10 }); }
+
+      // The rows of the current page. A page past the end (fewer results than before) becomes the last page.
+      pageRows(key, rows) {
+        const s = this.pageState(key);
+        s.page = Math.min(Math.max(1, s.page), Math.max(1, Math.ceil(rows.length / s.size)));
+        return rows.slice((s.page - 1) * s.size, s.page * s.size);
+      }
+
+      // "Showing 11-20 of 240", page size, Previous, page numbers and Next, in #pager-<key>
+      renderPager(key, total, noun) {
+        const box = document.getElementById('pager-' + key);
+        if (!box) return;
+        const s = this.pageState(key), last = Math.max(1, Math.ceil(total / s.size)), at = Math.min(Math.max(1, s.page), last);
+        box.classList.toggle('hidden', total <= PAGE_SIZES[0]);
+        if (total <= PAGE_SIZES[0]) { box.innerHTML = ''; return; }
+        const num = n => n.toLocaleString('en-PH');
+        const from = Math.min(at <= 3 ? 1 : at - 1, Math.max(1, last - 3)), to = Math.max(at >= last - 2 ? last : at + 1, Math.min(last, 4));
+        const shown = [];                                  // first page, the pages around this one, last page
+        for (let p = 1; p <= last; p++) { if (p === 1 || p === last || (p >= from && p <= to)) shown.push(p); }
+        const btn = (page, text, label, off) => `<button type="button" data-pager="${key}" data-to="${page}" aria-label="${label}"${page === at && !off ? ' aria-current="page"' : ''}${off ? ' disabled' : ''} class="min-w-[32px] h-8 px-2.5 rounded-lg border text-xs font-semibold transition ${off ? 'bg-gray-100 border-gray-200 text-gray-400 cursor-not-allowed' : page === at ? 'bg-[#A60E0D] border-[#A60E0D] text-[#F2E503] cursor-pointer' : 'bg-white border-gray-300 text-gray-700 hover:border-[#A60E0D] hover:text-[#A60E0D] cursor-pointer'}">${text}</button>`;
+        box.innerHTML = `<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-gray-600">
+            <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+              <span aria-live="polite">Showing ${num((at - 1) * s.size + 1)}–${num(Math.min(total, at * s.size))} of ${num(total)} ${noun}</span>
+              <label class="flex items-center gap-1.5">Per page
+                <select data-pager-size="${key}" class="border border-gray-300 rounded-lg px-2 py-1 bg-white text-xs focus:outline-none focus:border-[#A60E0D]">${PAGE_SIZES.map(n => `<option value="${n}"${n === s.size ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
+            </div>
+            <nav aria-label="Pages of ${noun}" class="flex flex-wrap items-center gap-1.5">
+              ${btn(at - 1, 'Previous', 'Previous page', at === 1)}
+              ${shown.map((p, i) => (i && p - shown[i - 1] > 1 ? '<span class="px-0.5 text-gray-400">…</span>' : '') + btn(p, num(p), 'Page ' + p)).join('')}
+              ${btn(at + 1, 'Next', 'Next page', at === last)}
+            </nav>
+          </div>`;
+      }
+
+      bindPagers() {
+        const render = { opps: () => this.renderPublic(), awards: () => this.renderPublic(), suppliers: () => this.renderSupplierLookup(),
+          docs: () => this.renderPublicDocuments(), query: () => this.renderQueryRows() };
+        const show = (key, label) => {
+          render[key]();
+          const box = document.getElementById('pager-' + key), list = box.parentElement;
+          if (list.getBoundingClientRect().top < 0) list.scrollIntoView({ block: 'start' });     // start of the new page of results
+          const again = label && [...box.querySelectorAll('button')].find(b => b.getAttribute('aria-label') === label && !b.disabled);
+          const focus = again || box.querySelector('[aria-current]');
+          if (focus) focus.focus({ preventScroll: true });                                      // keyboard users stay on the controls
+        };
+        document.addEventListener('click', e => {
+          const b = e.target.closest('[data-pager]');
+          if (!b || b.disabled) return;
+          this.pageState(b.dataset.pager).page = Number(b.dataset.to);
+          show(b.dataset.pager, b.getAttribute('aria-label'));
+        });
+        document.addEventListener('change', e => {
+          const key = e.target.getAttribute('data-pager-size');
+          if (!key) return;
+          const s = this.pageState(key), first = (s.page - 1) * s.size;
+          s.size = Number(e.target.value);
+          s.page = Math.floor(first / s.size) + 1;                                              // keep the same records in view
+          show(key);
+        });
+      }
+
       /* ===== Public portal ===== */
       renderPublic() {
         const oTerm = (document.getElementById('pub-opp-search').value || '').toLowerCase().trim();
@@ -7372,7 +7795,7 @@
 
         const pub = this.publicView();                  // public records only, never the internal registry
         const opps = pub.filter(r => r.status === 'Posted (ITB/RFQ)' && (!oTerm || [r.id, r.title, r.unit, r.philgeps].join(' ').toLowerCase().includes(oTerm)));
-        document.getElementById('pub-opps-body').innerHTML = opps.length ? opps.map(r => `
+        document.getElementById('pub-opps-body').innerHTML = opps.length ? this.pageRows('opps', opps).map(r => `
           <tr class="hover:bg-gray-50 transition">
             <td class="px-4 py-3 align-top whitespace-nowrap"><div class="font-mono text-[#A60E0D] font-bold">${esc(r.id)}</div><div class="text-[10px] text-gray-400 font-mono">${esc(r.noticeType || 'ITB')} • PhilGEPS ${esc(r.philgeps || '—')}</div>${r.demo ? '<div class="mt-1"><span class="demo-pill">Unsaved demo</span></div>' : ''}</td>
             <td class="px-4 py-3 align-top min-w-[220px]"><div class="font-medium text-gray-900">${esc(r.title)}</div><div class="text-[10px] text-gray-400">${esc(r.mode)}</div></td>
@@ -7380,9 +7803,10 @@
             <td class="px-4 py-3 align-top font-mono text-gray-900 text-right whitespace-nowrap">${esc(peso(r.abc))}</td>
             <td class="px-4 py-3 align-top text-gray-700 whitespace-nowrap">${esc(fmtD(r.deadline))}</td>
           </tr>`).join('') : `<tr><td colspan="5" class="px-4 py-8 text-center text-gray-400">No open opportunities match your search.</td></tr>`;
+        this.renderPager('opps', opps.length, 'opportunities');
 
         const awards = pub.filter(r => r.status === 'Awarded' && (!aTerm || [r.id, r.title, r.awardee, r.noa].join(' ').toLowerCase().includes(aTerm)));
-        document.getElementById('pub-awards-body').innerHTML = awards.length ? awards.map(r => `
+        document.getElementById('pub-awards-body').innerHTML = awards.length ? this.pageRows('awards', awards).map(r => `
           <tr class="hover:bg-gray-50 transition">
             <td class="px-4 py-3 align-top whitespace-nowrap"><div class="font-mono text-[#A60E0D] font-bold">${esc(r.id)}</div><div class="text-[10px] text-gray-400 font-mono">${esc(r.noa || '')}</div>${r.demo ? '<div class="mt-1"><span class="demo-pill">Unsaved demo</span></div>' : ''}</td>
             <td class="px-4 py-3 align-top min-w-[220px] font-medium text-gray-900">${esc(r.title)}</td>
@@ -7391,6 +7815,7 @@
             <td class="px-4 py-3 align-top font-mono text-gray-900 font-semibold text-right whitespace-nowrap">${esc(peso(r.contractAmount))}</td>
             <td class="px-4 py-3 align-top text-gray-600 whitespace-nowrap">${esc(fmtD(r.awardDate))}</td>
           </tr>`).join('') : `<tr><td colspan="6" class="px-4 py-8 text-center text-gray-400">No awarded contracts match your search.</td></tr>`;
+        this.renderPager('awards', awards.length, 'contracts');
 
         this.renderSupplierLookup();
       }
@@ -7424,7 +7849,7 @@
         if (!box) return;
         const term = (document.getElementById('pub-supplier-search').value || '').toLowerCase().trim();
         const list = this.publicSupplierAggregate().filter(s => !term || s.name.toLowerCase().includes(term));
-        box.innerHTML = list.length ? list.map(s => `
+        box.innerHTML = list.length ? this.pageRows('suppliers', list).map(s => `
           <div class="bg-gray-50 rounded-xl p-4 border border-gray-200 space-y-3 min-w-0">
             <div class="flex justify-between items-start gap-3">
               <div class="min-w-0">
@@ -7441,6 +7866,7 @@
               <div class="text-[11px] text-gray-600">Total awarded: <span class="font-mono font-bold text-gray-900">${esc(peso(s.total))}</span></div>`
               : '<p class="text-[11px] text-gray-500">No contracts awarded by the City to date.</p>'}
           </div>`).join('') : '<div class="text-xs text-gray-400 border border-dashed border-gray-300 rounded-lg p-6 text-center md:col-span-2">No supplier with a published City contract matches your search.</div>';
+        this.renderPager('suppliers', list.length, 'suppliers');
       }
 
       /* ===== Activity log ===== */
