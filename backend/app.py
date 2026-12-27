@@ -20,6 +20,8 @@ from app_plan_api import app_plan_bp           # Annual Procurement Plan: encodi
 from suppliers_api import suppliers_bp           # supplier registration
 from backup_api import backup_bp                 # Super Admin: backups and security status
 from pmr_gppb import pmr_gppb_bp                 # PMR in the layout of the GPPB form
+from document_checklist import checklist_bp      # NOA, Contract/PO and NTP on record, per project
+from corrections_api import corrections_bp       # correct a saved entry (reason required, logged)
 import graph_autosync                              # keeps Neo4j in step with MariaDB after every save
 
 STAFF_ROLES = ("secretariat", "member", "admin")
@@ -66,6 +68,8 @@ app.register_blueprint(app_plan_bp)     # /api/app ... (APP lines, submit, decis
 app.register_blueprint(suppliers_bp)     # /api/suppliers
 app.register_blueprint(backup_bp)        # /api/admin/backups
 app.register_blueprint(pmr_gppb_bp)      # /api/reports/pmr-gppb.xlsx
+app.register_blueprint(checklist_bp)     # /api/document-checklist, /api/reports/document-checklist.xlsx
+app.register_blueprint(corrections_bp)   # /api/procurements/<ref>/corrections
 graph_autosync.start()                   # background MariaDB -> Neo4j sync + one catch-up sync at start-up
 
 

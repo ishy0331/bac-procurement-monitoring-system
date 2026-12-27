@@ -26,6 +26,7 @@ from flask import Blueprint, current_app, jsonify, request
 
 from auth import require_role
 from db import get_db_connection
+from supplier_groups import load_groups
 
 dashboard_bp = Blueprint("dashboard", __name__)
 
@@ -104,7 +105,7 @@ def build_dashboard(cur, today=None, year=None):
         cur.execute(sql.format(ids=", ".join(["%s"] * len(ids))), tuple(ids))
         return cur.fetchall()
 
-    notices = rows("SELECT notice_id, procurement_id, published_date, submission_deadline, bids_received "
+    notices = rows("SELECT notice_id, procurement_id, published_date, submission_deadline, bids_received, posted_by "
                    "FROM bid_notices WHERE procurement_id IN ({ids}) ORDER BY notice_id")
     bids = rows("SELECT b.bid_id, b.procurement_id, b.notice_id, b.supplier_id, b.bid_amount, b.rank_no, "
                 "s.name AS supplier_name FROM bids b JOIN suppliers s ON s.supplier_id = b.supplier_id "
@@ -118,12 +119,17 @@ def build_dashboard(cur, today=None, year=None):
                   "WHERE a.procurement_id IN ({ids}) ORDER BY a.award_id")
 
     latest_notice, latest_res, latest_award = {}, {}, {}
+    awards_of = defaultdict(list)        # several award notices = one procurement awarded in lots
     for n in notices:
         latest_notice[n["procurement_id"]] = n
     for r in resolutions:
-        latest_res[r["procurement_id"]] = r
+        # after a re-posting, the failure of the EARLIER bidding is history, not the current resolution
+        if r["recommendation"] != "FAIL" or procs[r["procurement_id"]]["status"] == "Failed Bidding":
+            latest_res[r["procurement_id"]] = r
+    groups = load_groups(cur)
     for a in awards:
         latest_award[a["procurement_id"]] = a
+        awards_of[a["procurement_id"]].append(a)
     bids_by_notice = defaultdict(list)
     bid_by_id = {}
     for b in bids:
@@ -135,9 +141,20 @@ def build_dashboard(cur, today=None, year=None):
     for p in procs.values():
         stages[p["status"]] = stages.get(p["status"], 0) + 1
     awarded_ids = [pid for pid in ids if pid in latest_award]
-    awarded_value = sum(_f(latest_award[pid]["awarded_amount"]) for pid in awarded_ids)
+    value_of = {pid: sum(_f(a["awarded_amount"]) for a in awards_of[pid]) for pid in awarded_ids}    # all lots
+    awarded_value = sum(value_of.values())
     awarded_abc = sum(_f(procs[pid]["abc"]) for pid in awarded_ids)
     counted = [n for n in notices if n["bids_received"] is not None]
+
+    def is_open(p):
+        n = latest_notice.get(p["procurement_id"])
+        end = _d(n["submission_deadline"]) if n else None
+        return p["status"] == "Posted (ITB/RFQ)" and end is not None and end >= today
+
+    def is_import_history(p):
+        """An imported notice that nobody in the BAC has re-posted: its outcome is just not public."""
+        n = latest_notice.get(p["procurement_id"])
+        return p["data_source"] == "public" and (n is None or n["posted_by"] is None)
     kpis = {
         "tracked": len(procs),
         "totalAbc": round(sum(_f(p["abc"]) for p in procs.values()), 2),
@@ -146,9 +163,9 @@ def build_dashboard(cur, today=None, year=None):
         "savings": round(awarded_abc - awarded_value, 2),
         "savingsPct": round((awarded_abc - awarded_value) / awarded_abc * 100, 1) if awarded_abc else None,
         "avgBids": _avg([n["bids_received"] for n in counted]),
-        # imported public notices have no recorded outcome; they are not "open for bidding"
-        "openNotices": sum(1 for p in procs.values() if p["status"] == "Posted (ITB/RFQ)" and p["data_source"] != "public"),
-        "publicNoOutcome": sum(1 for p in procs.values() if p["status"] == "Posted (ITB/RFQ)" and p["data_source"] == "public"),
+        "openNotices": sum(1 for p in procs.values() if is_open(p)),     # deadline today or later
+        "publicNoOutcome": sum(1 for p in procs.values() if p["status"] == "Posted (ITB/RFQ)" and is_import_history(p)
+                               and not is_open(p)),
         "failed": stages.get("Failed Bidding", 0),
     }
 
@@ -170,7 +187,7 @@ def build_dashboard(cur, today=None, year=None):
 
         item = {"id": p["reference_no"], "title": p["title"], "status": p["status"]}
         status = p["status"]
-        if p["data_source"] == "public":    # imported history: no follow-up alerts (the outcome is just not public)
+        if is_import_history(p):            # no follow-up alerts
             continue
         if status == "Posted (ITB/RFQ)" and n and _d(n["submission_deadline"]):
             left = _days(today, n["submission_deadline"])
@@ -204,17 +221,15 @@ def build_dashboard(cur, today=None, year=None):
     # ---- Supplier concentration (awarded value per supplier)
     by_supplier = defaultdict(lambda: {"id": None, "name": "", "awards": 0, "value": 0.0, "bids": 0, "wins": 0})
     for b in bids:
-        s = by_supplier[b["supplier_id"]]
-        s["id"] = b["supplier_id"]
-        s["name"] = b["supplier_name"]
+        s = by_supplier[groups.main(b["supplier_id"])]
         s["bids"] += 1
     for pid in awarded_ids:
-        a = latest_award[pid]
-        s = by_supplier[a["supplier_id"]]
-        s["id"] = a["supplier_id"]
-        s["name"] = a["supplier_name"]
-        s["awards"] += 1
-        s["value"] += _f(a["awarded_amount"])
+        for a in awards_of[pid]:
+            by_supplier[groups.main(a["supplier_id"])]["value"] += _f(a["awarded_amount"])
+        for sid in {groups.main(a["supplier_id"]) for a in awards_of[pid]}:
+            by_supplier[sid]["awards"] += 1
+    for sid, s in by_supplier.items():
+        s["id"], s["name"] = sid, groups.name(sid)
     top = sorted((v for v in by_supplier.values() if v["awards"]), key=lambda v: -v["value"])
     suppliers = [{"id": v["id"], "name": v["name"], "awards": v["awards"], "value": round(v["value"], 2), "bids": v["bids"],
                   "share": round(v["value"] / awarded_value * 100, 1) if awarded_value else 0.0} for v in top[:8]]
@@ -293,7 +308,7 @@ def build_dashboard(cur, today=None, year=None):
         "philgeps": {"total": len(posted_ids), "note": "Posted notices with a PhilGEPS reference no.",
                      "missing": by_ref(pid for pid in posted_ids if not last_ref.get(pid))},
         "documentsList": (None if docs_missing is None else
-                          {"total": len(awarded_ids), "note": "Awarded projects with the Notice of Award and the contract uploaded",
+                          {"total": len(awarded_ids), "note": "Awarded projects with the Notice of Award and the contract (or Purchase Order) file uploaded",
                            "missing": by_ref(docs_missing)}),
     }
 
@@ -304,7 +319,7 @@ def build_dashboard(cur, today=None, year=None):
         if d:
             key = f"{d.year}-{d.month:02d}"
             monthly[key]["count"] += 1
-            monthly[key]["value"] += _f(latest_award[pid]["awarded_amount"])
+            monthly[key]["value"] += value_of[pid]
     monthly_list = [{"month": k, "count": v["count"], "value": round(v["value"], 2)} for k, v in sorted(monthly.items())]
 
     cur.execute("SELECT actor_label, action, detail, tone, created_at FROM activity_log "
@@ -339,7 +354,8 @@ def _document_completeness(cur, awarded_ids):
     have = defaultdict(set)
     for r in rows:
         have[r["procurement_id"]].add(r["doc_type"])
-    missing = [pid for pid in awarded_ids if not {"Notice of Award", "Contract"} <= have[pid]]
+    missing = [pid for pid in awarded_ids if "Notice of Award" not in have[pid]
+               or not have[pid] & {"Contract", "Purchase Order"}]
     return round((len(awarded_ids) - len(missing)) / len(awarded_ids) * 100, 1), missing
 
 

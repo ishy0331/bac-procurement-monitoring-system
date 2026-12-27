@@ -5,6 +5,7 @@ Replaces the browser-only "demo" actions of the registry with real, audited save
 
     GET  /api/procurements/<ref>/workflow    all staff     notice, bids, resolution, award and contract
     POST /api/procurements/<ref>/notice      Secretariat   Pre-Procurement       -> Posted (ITB/RFQ)
+                                                 Failed Bidding        -> Posted (ITB/RFQ)   (re-posting)
     POST /api/procurements/<ref>/bids        Secretariat   Posted (ITB/RFQ)      -> Under Evaluation
     POST /api/procurements/<ref>/resolution  BAC Member    Under Evaluation      -> Recommended for Award
                                                                                  or Failed Bidding
@@ -12,6 +13,7 @@ Replaces the browser-only "demo" actions of the registry with real, audited save
     POST /api/procurements/<ref>/contract    Secretariat   Awarded (no contract yet): record the contract
     POST /api/procurements/<ref>/implementation  Secretariat  Awarded: Notice to Proceed (works, consulting) or
                                                  Purchase Order (goods). For goods the PO may serve as the contract.
+    POST /api/procurements/<ref>/goods-ntp   Secretariat   Awarded goods with a contract / PO: Notice to Proceed
     POST /api/procurements/<ref>/philgeps-award  Secretariat  Awarded: date the Notice of Award was posted on PhilGEPS
 
 Rules (the same ones seed.py validates for the sample data):
@@ -116,6 +118,14 @@ def _latest_resolution(cur, procurement_id):
                 "post_qualification_done, resolution_date FROM bac_resolutions "
                 "WHERE procurement_id = %s ORDER BY resolution_id DESC LIMIT 1", (procurement_id,))
     return cur.fetchone()
+
+
+def current_resolution(resolution, status):
+    """The resolution of the CURRENT bidding. After a failed bidding is posted again, the latest resolution on file is
+    still the failure of the earlier bidding until the BAC logs a new one; that one is history."""
+    if resolution is not None and resolution["recommendation"] == "FAIL" and status != FAILED:
+        return None
+    return resolution
 
 
 def _bidding_deadline(cur, procurement_id):
@@ -297,15 +307,23 @@ def fetch_workflow(cur, reference):
     pid = p["procurement_id"]
     notice = _latest_notice(cur, pid)
     bids = _bids_of_notice(cur, notice["notice_id"]) if notice else []
-    resolution = _latest_resolution(cur, pid)
-    cur.execute("SELECT a.award_id, a.notice_no, a.award_date, a.published_date, a.awarded_amount, a.award_basis, a.bid_id, "
+    resolution = current_resolution(_latest_resolution(cur, pid), p["status"])
+    cur.execute("SELECT a.award_id, a.lot_no, a.notice_no, a.award_date, a.published_date, a.awarded_amount, a.award_basis, a.bid_id, "
                 "a.contract_id, s.name AS supplier_name, c.contract_no, c.contract_date "
                 "FROM award_notices a JOIN suppliers s ON s.supplier_id = a.supplier_id "
                 "LEFT JOIN contracts c ON c.contract_id = a.contract_id "
-                "WHERE a.procurement_id = %s ORDER BY a.award_id DESC LIMIT 1", (pid,))
-    award = cur.fetchone()
-    cur.execute("SELECT COUNT(*) AS n FROM bid_notices WHERE procurement_id = %s", (pid,))
-    notice_count = int(cur.fetchone()["n"])
+                "WHERE a.procurement_id = %s ORDER BY a.award_id DESC", (pid,))
+    awards = cur.fetchall()
+    award = awards[0] if awards else None
+    cur.execute("SELECT notice_id, notice_type, philgeps_ref, published_date, submission_deadline, bids_received "
+                "FROM bid_notices WHERE procurement_id = %s ORDER BY notice_id", (pid,))
+    notices = cur.fetchall()
+    notice_count = len(notices)
+    cur.execute("SELECT resolution_no, resolution_date FROM bac_resolutions WHERE procurement_id = %s "
+                "AND recommendation = 'FAIL' ORDER BY resolution_id", (pid,))
+    failures = cur.fetchall()
+    if p["status"] == FAILED and failures:
+        failures = failures[:-1]                 # the last one is the current result, not an earlier bidding
     impl = _implementation(cur, pid)
     return {
         "procurement": {"id": p["reference_no"], "title": p["title"], "status": p["status"],
@@ -314,6 +332,12 @@ def fetch_workflow(cur, reference):
                         "category": p["procurement_class"],
                         "implementationType": IMPL_DOC_TYPE.get(p["procurement_class"])},
         "implementation": impl,
+        "goodsNtp": goods_ntp(cur, pid),
+        "earlierBiddings": {
+            "notices": [{"noticeType": n["notice_type"], "philgepsRef": n["philgeps_ref"],
+                         "publishedDate": _day(n["published_date"]), "deadline": _day(n["submission_deadline"]),
+                         "bidsReceived": n["bids_received"]} for n in notices[:-1]],
+            "failures": [{"resolutionNo": f["resolution_no"], "date": _day(f["resolution_date"])} for f in failures]},
         "notice": ({"noticeType": notice["notice_type"], "philgepsRef": notice["philgeps_ref"],
                     "publishedDate": _day(notice["published_date"]),
                     "deadline": _day(notice["submission_deadline"]), "bidsReceived": notice["bids_received"],
@@ -329,7 +353,10 @@ def fetch_workflow(cur, reference):
                         "postQualificationDone": bool(resolution["post_qualification_done"]),
                         "date": _day(resolution["resolution_date"])} if resolution else None),
         "award": ({"noaNo": award["notice_no"], "awardDate": _day(award["award_date"]),
-                   "amount": _num(award["awarded_amount"]), "basis": award["award_basis"],
+                   "amount": sum(_num(a["awarded_amount"]) or 0 for a in awards),       # all lots together
+                   "lots": ([{"lotNo": a["lot_no"], "noaNo": a["notice_no"], "supplier": a["supplier_name"],
+                              "amount": _num(a["awarded_amount"])} for a in reversed(awards)] if len(awards) > 1 else []),
+                   "basis": award["award_basis"],
                    "supplier": award["supplier_name"], "contractNo": award["contract_no"],
                    "contractDate": _day(award["contract_date"]),
                    "philgepsPostedDate": _day(award["published_date"])} if award else None),
@@ -370,7 +397,8 @@ def post_notice(reference):
     def tx(cur):
         payload = _payload()
         locked = lock_procurement(cur, reference)
-        _require_status(locked, (PRE,), "posting the ITB/RFQ")
+        _require_status(locked, (PRE, FAILED), "posting the ITB/RFQ")
+        again = locked["status"] == FAILED
         errors = {}
         notice_type = payload.get("noticeType")
         if notice_type not in NOTICE_TYPES:
@@ -381,6 +409,15 @@ def post_notice(reference):
         deadline = clean_date(payload, "deadline", errors, label="Submission deadline")
         if deadline and deadline < published:
             errors["deadline"] = "The submission deadline cannot be before the posting date."
+        if again:                                # a new notice for the same project, after the failed bidding
+            earlier = _latest_notice(cur, locked["procurement_id"])
+            closed = _day(earlier["submission_deadline"]) if earlier else None
+            failure = _latest_resolution(cur, locked["procurement_id"])
+            failed_on = _day(failure["resolution_date"]) if failure else None
+            if closed and published.isoformat() <= closed:
+                errors["publishedDate"] = f"The new posting date must be after the earlier bidding closed ({closed})."
+            elif failed_on and published.isoformat() < failed_on:
+                errors["publishedDate"] = f"The new posting date cannot be before the failure of bidding was declared ({failed_on})."
         if not ref and _setting(cur, "require_philgeps_ref", "1") == "1":
             errors["philgepsRef"] = "A PhilGEPS reference number is required (system setting)."
         if ref and "philgepsRef" not in errors:
@@ -396,10 +433,10 @@ def post_notice(reference):
                     "submission_deadline, bids_received, posted_by) VALUES (%s, %s, %s, %s, %s, NULL, %s)",
                     (locked["procurement_id"], notice_type, ref, published, deadline, g.user["user_id"]))
         _set_status(cur, locked["procurement_id"], POSTED)
-        log_activity(cur, f"{notice_type} posted",
-                     f"{locked['reference_no']} posted ({notice_type}, PhilGEPS ref {ref or 'none'}); "
+        log_activity(cur, f"{notice_type} {'re-posted' if again else 'posted'}",
+                     f"{locked['reference_no']} {'posted again after the failed bidding' if again else 'posted'} ({notice_type}, PhilGEPS ref {ref or 'none'}); "
                      f"submissions until {deadline.isoformat()}.", entity_id=locked["procurement_id"])
-        return {"message": f"{locked['reference_no']} is now posted (open for bidding until "
+        return {"message": f"{locked['reference_no']} is now posted{' again' if again else ''} (open for bidding until "
                            f"{deadline.strftime('%b %d, %Y')})."}
     return _respond(reference, tx, "ITB/RFQ posting")
 
@@ -589,6 +626,18 @@ def _implementation(cur, procurement_id):
                                                       contract and _day(contract["contract_date"]))}
 
 
+def goods_ntp(cur, procurement_id):
+    """Notice to Proceed of a goods project (its Purchase Order is in implementation_docs)."""
+    try:
+        cur.execute("SELECT ntp_no, ntp_date FROM goods_notices_to_proceed WHERE procurement_id = %s", (procurement_id,))
+        row = cur.fetchone()
+    except Exception as exc:
+        if getattr(exc, "errno", None) == 1146:         # migrate_goods_ntp.py not run yet
+            return None
+        raise
+    return {"docNo": row["ntp_no"], "docDate": _day(row["ntp_date"])} if row else None
+
+
 def po_serves_as_contract(doc_type, doc_no, doc_date, contract_no, contract_date):
     """For goods the Purchase Order can serve as the contract. Such a PO is saved as the contract too, under the same
     number and date (no separate contract document), so it is recognised by PO no./date == contract no./date."""
@@ -665,6 +714,57 @@ def issue_implementation_doc(reference):
                      entity_id=locked["procurement_id"], tone="ok")
         return {"message": f"{label} {doc_no} recorded for {locked['reference_no']}{note}."}
     return _respond(reference, tx, "Notice to Proceed / Purchase Order")
+
+
+@workflow_bp.route("/api/procurements/<reference>/goods-ntp", methods=["POST"])
+@require_role("secretariat")
+def record_goods_ntp(reference):
+    """Record the Notice to Proceed of a goods project, after its contract (or the PO that serves as the contract)."""
+    def tx(cur):
+        payload = _payload()
+        locked = lock_procurement(cur, reference)
+        _require_status(locked, (AWARDED,), "recording the Notice to Proceed")
+        cur.execute("SELECT procurement_class FROM procurements WHERE procurement_id = %s", (locked["procurement_id"],))
+        if cur.fetchone()["procurement_class"] != "Goods":
+            raise ApiError("For works and consulting services, use Record NTP in the registry. Nothing was saved.", 409)
+        cur.execute("SELECT c.contract_date FROM award_notices a JOIN contracts c ON c.contract_id = a.contract_id "
+                    "WHERE a.procurement_id = %s ORDER BY a.award_id DESC LIMIT 1", (locked["procurement_id"],))
+        contract = cur.fetchone()
+        if contract is None:
+            raise ApiError("Record the contract or Purchase Order first: the Notice to Proceed follows it. "
+                           "Nothing was saved.", 409, code="no_contract")
+        errors = {}
+        ntp_no = clean_text(payload, "docNo", errors, label="Notice to Proceed no.", max_len=REF_MAX)
+        ntp_date = clean_date(payload, "docDate", errors, label="Notice to Proceed date")
+        signed = _day(contract["contract_date"])
+        if ntp_date and signed and ntp_date.isoformat() < signed:
+            errors["docDate"] = f"The Notice to Proceed cannot be before the contract / Purchase Order ({signed})."
+        if ntp_date and ntp_date > today_local():
+            errors["docDate"] = "The Notice to Proceed date cannot be in the future."
+        if errors:
+            raise ValidationError(errors)
+        try:
+            cur.execute("SELECT procurement_id FROM goods_notices_to_proceed WHERE procurement_id = %s OR ntp_no = %s",
+                        (locked["procurement_id"], ntp_no))
+        except Exception as exc:
+            if getattr(exc, "errno", None) == 1146:
+                raise ApiError("The Notice to Proceed for goods is not installed yet. Ask the administrator to run "
+                               "python backend/migrate_goods_ntp.py once. Nothing was saved.", 503) from exc
+            raise
+        rows = cur.fetchall()
+        if any(r["procurement_id"] == locked["procurement_id"] for r in rows):
+            raise ApiError("This procurement already has a Notice to Proceed. Nothing was saved.", 409, code="exists")
+        if rows:
+            raise ValidationError({"docNo": f"Notice to Proceed no. {ntp_no} is already used by another record."})
+        cur.execute("INSERT INTO goods_notices_to_proceed (procurement_id, ntp_no, ntp_date, recorded_by) "
+                    "VALUES (%s, %s, %s, %s)", (locked["procurement_id"], ntp_no, ntp_date, g.user["user_id"]))
+        cur.execute("UPDATE procurements SET updated_by = %s, updated_at = NOW() WHERE procurement_id = %s",
+                    (g.user["user_id"], locked["procurement_id"]))
+        log_activity(cur, "Notice to Proceed recorded",
+                     f"{locked['reference_no']} - Notice to Proceed {ntp_no} dated {ntp_date.isoformat()}.",
+                     entity_id=locked["procurement_id"], tone="ok")
+        return {"message": f"Notice to Proceed {ntp_no} recorded for {locked['reference_no']}."}
+    return _respond(reference, tx, "Notice to Proceed")
 
 
 @workflow_bp.route("/api/procurements/<reference>/implementation/complete", methods=["POST"])

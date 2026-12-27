@@ -43,7 +43,7 @@ UPLOAD_DIR = Path(getattr(config, "UPLOAD_DIR", BACKEND_DIR.parent / "uploads"))
 MAX_UPLOAD_MB = int(getattr(config, "MAX_UPLOAD_MB", 20))
 
 DOC_TYPES = ("Purchase Request", "Invitation to Bid / RFQ", "Bid Bulletin", "Abstract of Bids",
-             "Post-Qualification Report", "BAC Resolution", "Notice of Award", "Contract", "Notice to Proceed",
+             "Post-Qualification Report", "BAC Resolution", "Notice of Award", "Contract", "Purchase Order", "Notice to Proceed",
              "Other")
 # extension -> (mime type, check of the first bytes)
 FILE_TYPES = {

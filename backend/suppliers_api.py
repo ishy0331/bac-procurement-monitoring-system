@@ -9,6 +9,8 @@ A registered supplier is matched by name (match_key, same rule as bid entry), so
 bid links to this record instead of creating a second supplier. Similar names are refused until the user confirms.
 The TIN is stored ENCRYPTED when a field key is configured (field_crypto.py); BAC Members see it masked.
 PhilGEPS reference suppliers are never listed or edited here.
+The encoded and the imported (public) record of one business are shown as ONE supplier (supplier_groups.py); an edit goes
+to its main record, and a new name to all its records so that they stay together.
 """
 
 import re
@@ -21,6 +23,7 @@ from db import get_db_connection
 from procurement_api import (ApiError, ValidationError, RETRYABLE_ERRNOS, clean_text, json_error, log_activity,
                              normalize_key, run_write)
 from public_registry import published_award_counts
+from supplier_groups import load_groups
 from workflow_api import _similar_suppliers, find_supplier_by_key
 
 suppliers_bp = Blueprint("suppliers", __name__)
@@ -73,12 +76,12 @@ def validate_supplier(payload):
     return c
 
 
-def _tin_taken(cur, tin, exclude_id=None):
+def _tin_taken(cur, tin, exclude_ids=()):
     """TINs are encrypted with a random IV, so they cannot be compared in SQL: decrypt and compare here."""
     cur.execute("SELECT supplier_id, name, tin FROM suppliers WHERE tin IS NOT NULL AND tin <> '' "
                 "AND data_source IN ('sample', 'encoded', 'public')")
     for r in cur.fetchall():
-        if exclude_id is not None and r["supplier_id"] == exclude_id:
+        if r["supplier_id"] in exclude_ids:
             continue
         if field_crypto.safe_decrypt(r["tin"]) == tin:
             return r["name"]
@@ -130,6 +133,7 @@ def list_suppliers():
         out = [_supplier_json(cur, r, g.user["role"]) for r in rows]
         # Same source of truth as the Public Portal: how many PUBLISHED awards each supplier has there.
         public = published_award_counts(conn)
+        groups = load_groups(cur)
     except Exception:
         current_app.logger.exception("Supplier list failed")
         return json_error("Could not load the suppliers.", 500)
@@ -142,12 +146,31 @@ def list_suppliers():
         key = row["match_key"] or normalize_key(row["name"])
         item["matchKey"] = key
         keys.setdefault(key, []).append(item)
+    by_id = {item["id"]: item for item in out}
     for item in out:
         twins = [t for t in keys[item["matchKey"]] if t["id"] != item["id"]]
         item["publicAwards"] = public.get(item["id"], 0)
         item["sameBusinessAs"] = [{"id": t["id"], "dataSource": t["dataSource"]} for t in twins]
         item["duplicateInSource"] = any(t["dataSource"] == item["dataSource"] for t in twins)
-    summary = {"records": len(out), "distinctBusinesses": len(keys),
+    # The records of one business become one line: its main record, with the bids and awards of all of them.
+    merged = []
+    for item in out:
+        ids = groups.ids(item["id"])
+        if ids[0] != item["id"]:
+            continue
+        item["recordIds"] = ids
+        for other in (by_id[i] for i in ids[1:]):
+            for k in ("bids", "awards", "publicAwards"):
+                item[k] += other[k]
+            for k in ("tin", "philgepsRegNo", "representatives"):
+                item[k] = item[k] or other[k]
+            if not (item["address"] or item["city"] or item["province"]):
+                item.update({k: other[k] for k in ("address", "city", "province")})
+        item["sources"] = sorted({by_id[i]["dataSource"] for i in ids})
+        item["sameBusinessAs"] = [t for t in item["sameBusinessAs"] if t["id"] not in ids]
+        merged.append(item)
+    records, out = len(out), merged
+    summary = {"records": records, "distinctBusinesses": len(keys),
                "listedOnPublicPortal": sum(1 for i in out if i["publicAwards"] > 0),
                "duplicateInSource": sum(1 for i in out if i["duplicateInSource"])}
     resp = jsonify({"status": "success", "suppliers": out, "summary": summary, "encryption": field_crypto.enabled(),
@@ -236,18 +259,22 @@ def edit_supplier(supplier_id):
                            code="not_editable")
         c = validate_supplier(payload)
         key = normalize_key(c["name"])
+        ids = load_groups(cur).ids(supplier_id)
         if key != row["match_key"]:
             same = find_supplier_by_key(cur, row["data_source"], key, exclude_id=supplier_id)
-            if same:
+            if same and same["supplier_id"] not in ids:
                 raise ValidationError({"name": f"Already registered as \"{same['name']}\"."})
         if c["tin"]:
-            owner = _tin_taken(cur, c["tin"], exclude_id=supplier_id)
+            owner = _tin_taken(cur, c["tin"], exclude_ids=ids)
             if owner:
                 raise ValidationError({"tin": f"This TIN is already registered to \"{owner}\"."})
         cur.execute("UPDATE suppliers SET name = %s, match_key = %s, address = %s, city = %s, province = %s, tin = %s, "
                     "philgeps_reg_no = %s WHERE supplier_id = %s",
                     (c["name"], key, c["address"], c["city"], c["province"], field_crypto.encrypt(c["tin"]), c["reg"],
                      supplier_id))
+        for other in ids:
+            if other != supplier_id:
+                cur.execute("UPDATE suppliers SET name = %s, match_key = %s WHERE supplier_id = %s", (c["name"], key, other))
         _save_reps(cur, supplier_id, c["reps"])
         log_activity(cur, "Supplier updated", f"{c['name']} (was {row['name']}) updated.", entity_id=supplier_id,
                      entity_type="supplier")

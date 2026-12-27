@@ -48,7 +48,12 @@ class FakeCursor:
             return
         s = s.replace("%s", "?").replace(" FOR UPDATE", "").replace("NOW()", "datetime('now','localtime')")
         s = re.sub(r"SELECT DATABASE\(\)", "SELECT 'procurement_db_frontend_test'", s)
-        self._c.execute(s, tuple(params))
+        try:
+            self._c.execute(s, tuple(params))
+        except sqlite3.OperationalError as exc:
+            if "no such table" in str(exc):
+                exc.errno = 1146                         # what MariaDB answers for a table that is not installed
+            raise
         self.lastrowid, self.rowcount = self._c.lastrowid, self._c.rowcount
 
     def _row(self, r):

@@ -226,4 +226,27 @@ number at a time; its "+N more" node opens the next ones. Large lists are sent c
 **Export zoomable graph (HTML).** Saves the graph as shown in one file that opens in any browser without internet:
 zoom in, zoom out, Reset, drag to move, and click a node or line for its details. PNG, Excel and CSV are still there.
 
-Tests: `python t_ui_graph_portal.py` (52 checks, headless Chrome, with the real dataset).
+Tests: `python t_ui_graph_portal.py` (53 checks, headless Chrome, with the real dataset).
+
+## Usability fixes (2026-12-27)
+
+Run once after updating, with the MariaDB root password (back up the database first; safe to run again):
+
+```
+python backend/migrate_goods_ntp.py          # creates the table goods_notices_to_proceed
+```
+
+| Fix | Where |
+|---|---|
+| Award documents per project: Notice of Award, Contract / Purchase Order and Notice to Proceed, on record or missing, with filters, search and Excel | Dashboard, "Records to Complete" (`document_checklist.py`) |
+| Notice to Proceed for goods | Procurement registry, "more actions" menu, or the project details |
+| Imported and encoded records of one supplier are shown as one supplier (nothing is merged in the database; different TINs stay apart) | Suppliers, supplier profile, dashboard (`supplier_groups.py`) |
+| Awards by lot are added up (savings, contract value, public portal, PMR) | Dashboard, Public Portal, GPPB PMR |
+| Closed notices are under "Past Notices" | Public Portal |
+| Year choice; failed biddings in their own section; savings only for awarded projects | Reports, PMR in the GPPB form |
+| "Re-post" after a failed bidding; the failed bidding stays in the project's history | Procurement registry |
+| "Correct entry": change a saved value with a reason; old value, new value and reason go to the activity log | "More actions" menu or the project details (`corrections_api.py`). Secretariat: all steps except the resolution. BAC Member: the resolution number and date |
+
+The knowledge graph still shows a supplier's imported and encoded records as separate nodes.
+
+Tests: `python t_round2_fixes.py` (64 checks, with the real dataset; the screen checks need headless Chrome).

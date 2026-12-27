@@ -98,7 +98,7 @@ with sync_playwright() as pw_:
     browser = pw_.chromium.launch(executable_path=CHROME, headless=True, args=["--no-sandbox"])
     print("=== Secretariat ===")
     p = new_page(browser, "BAC Secretariat", "t_secretariat", PW["sec"])
-    row = p.locator("tr", has_text=REF_GOODS).first
+    row = p.locator("#ledger-table-body tr", has_text=REF_GOODS).first
     ok("goods without a contract: the action is 'Record Contract / PO'", "record contract / po" in row.inner_text().lower(), row.inner_text()[:200])
     row.locator("text=Record Contract / PO").first.click()
     p.wait_for_selector("#m-cno")
@@ -112,7 +112,7 @@ with sync_playwright() as pw_:
     p.check('input[name="m-cform"][value="PO"]')
     p.fill("#m-cno", "PO-FB-1")
     p.click("#modal-confirm"); p.wait_for_timeout(1200)
-    row = p.locator("tr", has_text=REF_GOODS).first
+    row = p.locator("#ledger-table-body tr", has_text=REF_GOODS).first
     ok("after saving, the next action is 'Record Delivery'", "record delivery" in row.inner_text().lower(), row.inner_text()[:200])
     flow = details(p, REF_GOODS)
     ok("timeline: 'the Purchase Order serves as the contract'", "the Purchase Order serves as the contract" in flow, flow)

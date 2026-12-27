@@ -205,7 +205,7 @@ def collect(cur, fy, asof):
                 "ORDER BY p.reference_no", (fy,))
     procs = cur.fetchall()
     ids = [p["procurement_id"] for p in procs]
-    by = {"notice": {}, "res": {}, "award": {}, "impl": {}, "app": {}}
+    by = {"ntp": {}, "notice": {}, "res": {}, "award": {}, "impl": {}, "app": {}}
     if ids:
         marks = ", ".join(["%s"] * len(ids))
         cur.execute(f"SELECT procurement_id, notice_id, published_date, submission_deadline FROM bid_notices "
@@ -215,15 +215,20 @@ def collect(cur, fy, asof):
         cur.execute(f"SELECT procurement_id, recommendation, resolution_date FROM bac_resolutions "
                     f"WHERE procurement_id IN ({marks}) ORDER BY resolution_id", tuple(ids))
         for r in cur.fetchall():
-            by["res"][r["procurement_id"]] = r
+            if _on_or_before(r["resolution_date"], asof) or r["resolution_date"] is None:
+                by["res"][r["procurement_id"]] = r                      # latest resolution on the 'as of' date
         cur.execute(f"SELECT a.procurement_id, a.notice_no, a.award_date, a.awarded_amount, c.contract_date "
                     f"FROM award_notices a LEFT JOIN contracts c ON c.contract_id = a.contract_id "
                     f"WHERE a.procurement_id IN ({marks}) ORDER BY a.award_id", tuple(ids))
-        for r in cur.fetchall():
-            by["award"][r["procurement_id"]] = r
+        for r in cur.fetchall():                                        # an award in lots: add the amounts
+            earlier = by["award"].get(r["procurement_id"])
+            by["award"][r["procurement_id"]] = dict(r, awarded_amount=(_num(r["awarded_amount"]) or 0)
+                                                    + (earlier["awarded_amount"] if earlier else 0))
         for table, key, sql in (
                 ("implementation_docs", "impl", f"SELECT procurement_id, doc_type, doc_no, doc_date, delivery_date, "
                  f"accepted_date FROM implementation_docs WHERE procurement_id IN ({marks})"),
+                ("goods_notices_to_proceed", "ntp", f"SELECT procurement_id, ntp_no, ntp_date "
+                 f"FROM goods_notices_to_proceed WHERE procurement_id IN ({marks})"),
                 ("annual_procurement_plan", "app", f"SELECT procurement_id, pap_code, fund_source, budget_class, "
                  f"early_procurement, abc FROM annual_procurement_plan WHERE procurement_id IN ({marks})")):
             try:
@@ -243,10 +248,17 @@ def collect(cur, fy, asof):
         res_date = _on_or_before(res["resolution_date"], asof) if res else None
         noa = _on_or_before(aw["award_date"], asof) if aw else None
         contract = _on_or_before(aw["contract_date"], asof) if aw else None
-        ntp = _on_or_before(im["doc_date"], asof) if im else None
+        order = _on_or_before(im["doc_date"], asof) if im else None
+        gntp = by["ntp"].get(pid)
+        ntp = _on_or_before(gntp["ntp_date"], asof) if gntp else order
         delivered = _on_or_before(im["delivery_date"], asof) if im else None
         accepted = _on_or_before(im["accepted_date"], asof) if im else None
-        failed = bool(res and res["recommendation"] == "FAIL" and res_date)
+        # Failed: declared by a resolution that a later posting has not replaced, or imported as failed from PhilGEPS
+        # (no resolution on file). A re-posted project is ongoing again from the date of its new notice.
+        declared = bool(res and res["recommendation"] == "FAIL" and res_date)
+        if declared and p["status"] != "Failed Bidding" and posted and posted >= res_date:
+            declared, res_date = False, None
+        failed = declared or (p["status"] == "Failed Bidding" and res is None)
         if failed:
             section = "failed"
         elif noa and contract:
@@ -259,7 +271,8 @@ def collect(cur, fy, asof):
         if failed:
             remarks.append("Failure of bidding")
         if im is not None and im["doc_type"] == "PO":
-            remarks.append(f"Purchase Order {im['doc_no']}" + (" (date shown under Notice to Proceed)" if ntp else ""))
+            remarks.append(f"Purchase Order {im['doc_no']}" + (" (date shown under Notice to Proceed)"
+                                                                if order and ntp is order else ""))
         cost = _num(aw["awarded_amount"]) if aw and noa else None
         rows.append({"section": section, "impl_ongoing": bool(section == "completed" and ntp and not accepted),
                      "code": ap["pap_code"] if ap else p["reference_no"], "title": p["title"], "unit": p["end_user_unit"],
@@ -345,7 +358,7 @@ def build_sheet(name, entity, fy, asof, rows):
     sh.heights[hr1], sh.heights[hr2] = 30, 54
     r = hr2 + 1
     mine = [x for x in rows]
-    totals = {"abc": 0.0, "cost": 0.0}
+    totals = {"abc": 0.0, "cost": 0.0, "abc_awarded": 0.0}
     sections = (("completed", [x for x in mine if x["section"] == "completed"]),
                 ("ongoing", [x for x in mine if x["section"] == "ongoing"]),
                 ("failed", [x for x in mine if x["section"] == "failed"]),
@@ -368,13 +381,16 @@ def build_sheet(name, entity, fy, asof, rows):
             if key != "impl":                                  # the contract-implementation list repeats rows
                 totals["abc"] += x["abc"] or 0
                 totals["cost"] += x["cost"] or 0
+                if x["cost"] is not None:
+                    totals["abc_awarded"] += x["abc"] or 0
     r += 1
     sh.put(r, 1, "Total Allotted Budget of Procurement Activities", S_BOLD); sh.put(r, 5, totals["abc"], S_BOLDMONEY); r += 1
     sh.put(r, 1, "Total Contract Price of Procurement Activities Conducted", S_BOLD); sh.put(r, 5, totals["cost"], S_BOLDMONEY); r += 1
-    sh.put(r, 1, "Total Savings (Total Allotted Budget - Total Contract Price)", S_BOLD)
-    sh.put(r, 5, totals["abc"] - totals["cost"], S_BOLDMONEY); r += 1
-    sh.put(r, 1, "Contract price counts only activities whose Notice of Award was issued by the 'as of' date; savings "
-                 "shown are therefore only meaningful for the completed activities.", S_SMALL)
+    sh.put(r, 1, "Allotted Budget of the Awarded Activities", S_BOLD); sh.put(r, 5, totals["abc_awarded"], S_BOLDMONEY); r += 1
+    sh.put(r, 1, "Total Savings (Allotted Budget of the Awarded Activities - Total Contract Price)", S_BOLD)
+    sh.put(r, 5, totals["abc_awarded"] - totals["cost"], S_BOLDMONEY); r += 1
+    sh.put(r, 1, "Contract price and savings count only activities whose Notice of Award was issued by the 'as of' "
+                 "date. Activities with no award yet are not counted as savings.", S_SMALL)
     sh.merge(r, 1, r, 12); sh.heights[r] = 24
     r += 2
     for label, role in (("Prepared by:", "BAC Secretariat Head"), ("Recommended for Approval by:", "BAC Chairperson"),

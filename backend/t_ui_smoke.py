@@ -112,15 +112,15 @@ with sync_playwright() as pw_:
     p.click("#modal-confirm"); p.wait_for_timeout(900)
     ok("a supplier is registered from the dialog", "Smoke Test Hardware" in p.inner_text("#sup-body") and "Ana Reyes" in p.inner_text("#sup-body"), p.inner_text("#sup-body")[:200])
     goto(p, "procurement"); p.wait_for_timeout(800)
-    row = p.locator("tr", has_text=REFUI).first
+    row = p.locator("#ledger-table-body tr", has_text=REFUI).first
     ok("a Record PO action appears for the contracted goods procurement", "record po" in row.inner_text().lower(), row.inner_text()[:200])
     row.locator("text=Record PO").first.click(); p.wait_for_selector("#m-docno")
     p.fill("#m-docno", "PO-UI-1"); p.click("#modal-confirm"); p.wait_for_timeout(1000)
-    row = p.locator("tr", has_text=REFUI).first
+    row = p.locator("#ledger-table-body tr", has_text=REFUI).first
     ok("after the PO the next action is Record Delivery", "record delivery" in row.inner_text().lower(), row.inner_text()[:200])
     row.locator("text=Record Delivery").first.click(); p.wait_for_selector("#m-deliv")
     p.fill("#m-accept", d(0)); p.click("#modal-confirm"); p.wait_for_timeout(1000)
-    row = p.locator("tr", has_text=REFUI).first
+    row = p.locator("#ledger-table-body tr", has_text=REFUI).first
     ok("after acceptance no further action is offered", "record delivery" not in row.inner_text().lower() and "record po" not in row.inner_text().lower())
     goto(p, "reports")
     ok("Reports page has the GPPB PMR card", p.is_visible("text=PMR in the GPPB Form"))

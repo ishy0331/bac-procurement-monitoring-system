@@ -32,13 +32,16 @@ Contract amount: the schema has no amount column in `contracts` (its comment:
 figure is therefore award_notices.awarded_amount - the amount stated on the
 Notice of Award - and that is what "contractAmount" returns.
 
-One award notice per procurement is NOT guaranteed by the schema:
+Awards by lot: when every award notice of a procurement has its own lot number and they all went to the same supplier
+(PhilGEPS shows some awards this way), the record is published with the TOTAL of the lots.
+
+Otherwise, one award notice per procurement is NOT guaranteed by the schema:
 uq_awards_proc_lot (procurement_id, lot_no) allows several rows with
 lot_no NULL, because MariaDB treats NULLs in a UNIQUE key as distinct.
 Santa Rosa awards whole procurements (one Notice of Award, lot_no NULL), so a
 second award notice would mean a re-award, a correction, lots, or a data error
 - and the right amount differs (latest notice vs. sum). Rather than guess, an
-award is published only when the procurement has EXACTLY ONE award notice;
+award without lot numbers is published only when the procurement has EXACTLY ONE award notice;
 otherwise the record is withheld until the BAC decides the rule.
 
 PROVISIONAL POLICY - not legally confirmed. Verify the permitted public
@@ -47,6 +50,8 @@ information with the BAC source before real records are used.
 
 from datetime import date, datetime
 from decimal import Decimal
+
+from clock import today_local
 
 POSTED = "Posted (ITB/RFQ)"
 AWARDED = "Awarded"
@@ -78,7 +83,16 @@ SELECT
     s.supplier_id      AS awardee_id,      -- internal only: never in the public field allowlist
     (SELECT COUNT(*)
        FROM award_notices a3
-      WHERE a3.procurement_id = p.procurement_id) AS award_count
+      WHERE a3.procurement_id = p.procurement_id) AS award_count,
+    (SELECT COUNT(DISTINCT a4.lot_no)
+       FROM award_notices a4
+      WHERE a4.procurement_id = p.procurement_id) AS lot_count,
+    (SELECT COUNT(DISTINCT a5.supplier_id)
+       FROM award_notices a5
+      WHERE a5.procurement_id = p.procurement_id) AS winner_count,
+    (SELECT SUM(a6.awarded_amount)
+       FROM award_notices a6
+      WHERE a6.procurement_id = p.procurement_id) AS awarded_total
 FROM procurements p
 JOIN procurement_modes m
        ON m.mode_id = p.mode_id
@@ -100,10 +114,11 @@ ORDER BY p.procurement_id
 
 NOTICE_FIELDS = ("id", "title", "unit", "mode", "category", "abc", "status",
                  "noticeType", "philgeps", "deadline", "fiscalYear")
+POSTED_FIELDS = NOTICE_FIELDS + ("open",)          # open = the submission deadline has not passed yet
 AWARD_FIELDS = NOTICE_FIELDS + ("awardee", "contractAmount", "noa", "awardDate")
 
 PUBLIC_FIELDS_BY_STATUS = {
-    POSTED: NOTICE_FIELDS,
+    POSTED: POSTED_FIELDS,
     AWARDED: AWARD_FIELDS,
 }
 
@@ -136,7 +151,8 @@ def row_to_public(row):
         return None          # no bid notice recorded: nothing published yet
     if status == AWARDED and (row["award_id"] is None or not row["award_notice_no"]):
         return None          # an award is public only once its Notice of Award is recorded
-    if status == AWARDED and row["award_count"] != 1:
+    by_lot = row["award_count"] == row["lot_count"] and row["winner_count"] == 1
+    if status == AWARDED and row["award_count"] != 1 and not by_lot:
         return None          # several award notices: amount ambiguous (latest vs. sum) - withheld
 
     full = {
@@ -150,8 +166,9 @@ def row_to_public(row):
         "noticeType": row["notice_type"],
         "philgeps": row["philgeps_ref"],
         "deadline": _iso_date(row["submission_deadline"]),
+        "open": bool(row["submission_deadline"]) and _iso_date(row["submission_deadline"]) >= today_local().isoformat(),
         "awardee": row["awardee_name"],
-        "contractAmount": _number(row["awarded_amount"]),
+        "contractAmount": _number(row["awarded_total"] if by_lot else row["awarded_amount"]),
         "fiscalYear": row.get("fiscal_year"),
         "noa": row["award_notice_no"],
         "awardDate": _iso_date(row["award_date"]),

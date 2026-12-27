@@ -305,8 +305,40 @@
           </div>
 
           <div data-dash-panel="records" class="dash-panel hidden grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div class="lg:col-span-2 bg-white border border-gray-200 rounded-xl shadow-sm min-w-0 overflow-hidden">
+              <div class="p-5 pb-4 space-y-3">
+                <div class="flex flex-wrap items-start justify-between gap-3">
+                  <div class="min-w-0">
+                    <h3 class="text-xs font-bold uppercase tracking-wider text-gray-700"><i class="fa-solid fa-folder-open mr-1.5 text-[#A60E0D]"></i>Award Documents per Project</h3>
+                    <p class="text-[11px] text-gray-500 mt-1">Awarded projects and projects recommended for award. A document is on record when its number is recorded or its file is uploaded. Click a project to open its details.</p>
+                  </div>
+                  <button type="button" onclick="window.workspaceManager.exportDocChecklist()" class="shrink-0 text-xs bg-[#A60E0D] hover:bg-[#8a0b0a] text-[#F2E503] font-bold px-3 py-1.5 rounded-lg cursor-pointer"><i class="fa-solid fa-file-excel mr-1"></i>Export this list</button>
+                </div>
+                <div id="dash-docs-summary" class="text-xs text-gray-700"></div>
+                <div class="flex flex-wrap gap-2">
+                  <select id="dash-docs-show" aria-label="Show" class="border border-gray-300 rounded-lg px-2 py-1.5 bg-white text-xs focus:outline-none focus:border-[#A60E0D]">
+                    <option value="">All projects</option>
+                    <option value="missing">With any missing document</option>
+                    <option value="noa">Missing the Notice of Award</option>
+                    <option value="contract">Missing the Contract / PO</option>
+                    <option value="ntp">Missing the Notice to Proceed</option>
+                    <option value="complete">Complete</option>
+                  </select>
+                  <input id="dash-docs-search" type="text" aria-label="Search projects" placeholder="Search reference, project or supplier..." class="flex-1 min-w-[180px] sm:max-w-xs border border-gray-300 rounded-lg px-3 py-1.5 bg-white text-xs focus:outline-none focus:border-[#A60E0D]" />
+                </div>
+              </div>
+              <div class="overflow-x-auto thin-scroll border-t border-gray-200">
+                <table class="w-full min-w-[820px] text-left text-xs text-gray-600 border-collapse">
+                  <thead class="bg-gray-100 text-gray-500 font-bold uppercase tracking-wider border-b border-gray-200 text-[10px]">
+                    <tr><th class="px-4 py-2.5">Project</th><th class="px-4 py-2.5">Supplier</th><th class="px-4 py-2.5">Notice of Award</th><th class="px-4 py-2.5">Contract / PO</th><th class="px-4 py-2.5">Notice to Proceed</th></tr>
+                  </thead>
+                  <tbody id="dash-docs-body" class="divide-y divide-gray-200"><tr><td colspan="5" class="px-4 py-6 text-center text-gray-400">Loading...</td></tr></tbody>
+                </table>
+              </div>
+              <div id="pager-dashdocs" class="hidden border-t border-gray-200 bg-gray-50 px-4 py-3"></div>
+            </div>
             <div class="bg-white border border-gray-200 p-5 rounded-xl shadow-sm min-w-0">
-              <h3 class="text-xs font-bold uppercase tracking-wider text-gray-700 mb-1"><i class="fa-solid fa-clipboard-check mr-1.5 text-[#A60E0D]"></i>Missing Records &amp; Documents</h3>
+              <h3 class="text-xs font-bold uppercase tracking-wider text-gray-700 mb-1"><i class="fa-solid fa-clipboard-check mr-1.5 text-[#A60E0D]"></i>PhilGEPS Numbers &amp; Uploaded Files</h3>
               <p class="text-[10px] text-gray-400 mb-4">What still has to be recorded or uploaded, and for which projects.</p>
               <div id="dash-health" class="space-y-4"></div>
             </div>
@@ -648,6 +680,7 @@
           <div class="overflow-x-auto thin-scroll border-b border-gray-200">
             <div class="flex text-xs gap-6 font-medium text-gray-500 min-w-max">
               <button type="button" onclick="window.workspaceManager.switchSubTab('pub-opps', this)" class="subtab-btn pb-3 active-subtab transition cursor-pointer whitespace-nowrap"><i class="fa-solid fa-bullhorn mr-1.5"></i>Open Bidding Opportunities</button>
+              <button type="button" onclick="window.workspaceManager.switchSubTab('pub-past', this)" class="subtab-btn pb-3 transition cursor-pointer whitespace-nowrap"><i class="fa-solid fa-clock-rotate-left mr-1.5"></i>Past Notices</button>
               <button type="button" onclick="window.workspaceManager.switchSubTab('pub-projects', this)" class="subtab-btn pb-3 transition cursor-pointer whitespace-nowrap"><i class="fa-solid fa-circle-check mr-1.5"></i>Awarded Contracts</button>
               <button type="button" onclick="window.workspaceManager.switchSubTab('pub-insights', this)" class="subtab-btn pb-3 transition cursor-pointer whitespace-nowrap"><i class="fa-solid fa-building mr-1.5"></i>Supplier Lookup</button>
               <button type="button" onclick="window.workspaceManager.switchSubTab('pub-docs', this)" class="subtab-btn pb-3 transition cursor-pointer whitespace-nowrap"><i class="fa-solid fa-cloud-arrow-down mr-1.5"></i>Public Documents</button>
@@ -678,6 +711,35 @@
               </table>
             </div>
             <div id="pager-opps" class="hidden border-t border-gray-200 bg-gray-50 px-4 py-3"></div>
+          </div>
+
+          <!-- Past notices: the submission deadline has passed and no award is published -->
+          <div id="subtab-pub-past" class="subtab-view hidden bg-white border border-gray-200 rounded-xl overflow-hidden shadow-sm">
+            <div class="bg-gray-50 px-4 py-3 border-b border-gray-200 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2">
+              <div class="min-w-0">
+                <h3 class="text-xs font-bold text-gray-700 uppercase tracking-wider">Past Notices</h3>
+                <p class="text-[11px] text-gray-500 mt-0.5">The deadline to submit bids has passed, and no award is published here yet. Latest deadline first.</p>
+              </div>
+              <div class="relative w-full sm:w-64 shrink-0">
+                <input id="pub-past-search" type="text" placeholder="Search past notices..." aria-label="Search past notices" class="w-full bg-white border border-gray-300 rounded-lg pl-8 pr-3 py-1.5 text-xs focus:outline-none focus:border-[#A60E0D]" />
+                <i class="fa-solid fa-magnifying-glass absolute left-2.5 top-1/2 -translate-y-1/2 text-[10px] text-gray-400"></i>
+              </div>
+            </div>
+            <div class="overflow-x-auto thin-scroll">
+              <table class="w-full min-w-[760px] text-left text-xs text-gray-600 border-collapse">
+                <thead class="bg-gray-100 text-gray-500 font-bold uppercase tracking-wider border-b border-gray-200 text-[10px]">
+                  <tr>
+                    <th class="px-4 py-3 whitespace-nowrap">Reference</th>
+                    <th class="px-4 py-3">Project Title</th>
+                    <th class="px-4 py-3">Procuring Office</th>
+                    <th class="px-4 py-3 text-right whitespace-nowrap">ABC</th>
+                    <th class="px-4 py-3 whitespace-nowrap">Closed On</th>
+                  </tr>
+                </thead>
+                <tbody id="pub-past-body" class="divide-y divide-gray-200"></tbody>
+              </table>
+            </div>
+            <div id="pager-past" class="hidden border-t border-gray-200 bg-gray-50 px-4 py-3"></div>
           </div>
 
           <!-- Awarded -->
@@ -785,7 +847,8 @@
                 <p class="text-xs text-gray-500 mt-1">The Procurement Monitoring Report in the layout of the GPPB form: Goods and Services, and Infrastructure sheets, with the sections and signature lines. Dates the system does not record stay blank.</p>
               </div>
               <div class="space-y-2">
-                <label class="block text-[10px] text-gray-500">As of <input id="gppb-asof" type="date" class="ml-1 border border-gray-300 rounded-lg px-2 py-1 bg-white text-xs" /></label>
+                <label class="block text-[11px] text-gray-600">Year <select id="gppb-year" class="ml-1 border border-gray-300 rounded-lg px-2 py-1 bg-white text-xs"><option value="">Active fiscal year</option></select></label>
+                <label class="block text-[11px] text-gray-600">As of <input id="gppb-asof" type="date" class="ml-1 border border-gray-300 rounded-lg px-2 py-1 bg-white text-xs" /></label>
                 <button type="button" onclick="window.workspaceManager.downloadGppbPmr()" class="w-full bg-gray-900 hover:bg-black text-white text-xs font-bold py-2.5 rounded-lg cursor-pointer transition"><i class="fa-solid fa-file-excel mr-1"></i>Excel (GPPB form)</button>
               </div>
             </div>
@@ -2589,6 +2652,7 @@
       if (r.status !== 'Posted (ITB/RFQ)' && !(r.status === 'Awarded' && r.noa)) return null;
       const out = {};
       PUBLIC_NOTICE_FIELDS.forEach(f => { out[f] = r[f]; });
+      if (r.status !== 'Awarded') out.open = !!r.deadline && r.deadline >= todayISO();
       if (r.status === 'Awarded') {
         // Demo rows only: the demo NOA dialog awards the logged bid amount.
         Object.assign(out, { awardee: r.bidder, contractAmount: r.bidAmount, noa: r.noa, awardDate: r.awardDate });
@@ -2669,7 +2733,9 @@
       }
 
       // INTERNAL registry - signed-in BAC staff only (called after sign-in).
-      async loadRegistry() {
+      loadRegistry() { return (this._registryLoading = this._fetchRegistry()); }
+
+      async _fetchRegistry() {
         try {
           const response = await fetch('/api/procurements', { credentials: 'same-origin' });
 
@@ -2765,6 +2831,9 @@
         document.getElementById('registry-search').addEventListener('input', () => this.renderRegistry());
         document.getElementById('registry-status').addEventListener('change', () => this.renderRegistry());
         document.getElementById('pub-opp-search').addEventListener('input', () => { this.pageState('opps').page = 1; this.renderPublic(); });
+        document.getElementById('pub-past-search').addEventListener('input', () => { this.pageState('past').page = 1; this.renderPublic(); });
+        document.getElementById('dash-docs-search').addEventListener('input', () => { this.pageState('dashdocs').page = 1; this.renderDocChecklist(); });
+        document.getElementById('dash-docs-show').addEventListener('change', () => { this.pageState('dashdocs').page = 1; this.renderDocChecklist(); });
         document.getElementById('pub-award-search').addEventListener('input', () => { this.pageState('awards').page = 1; this.renderPublic(); });
         document.getElementById('pub-supplier-search').addEventListener('input', () => { this.pageState('suppliers').page = 1; this.renderSupplierLookup(); });
         document.getElementById('pub-docs-search').addEventListener('input', () => { this.pageState('docs').page = 1; this.renderPublicDocuments(); });
@@ -6269,6 +6338,7 @@
         const r = this.roleKey;
         if (r === 'secretariat') {
           if (item.status === 'Pre-Procurement') return { fn: 'postNotice', label: 'Post ITB/RFQ', icon: 'fa-bullhorn' };
+          if (item.status === 'Failed Bidding') return { fn: 'postNotice', label: 'Re-post', icon: 'fa-rotate-right' };
           if (item.status === 'Posted (ITB/RFQ)') return { fn: 'logBids', label: 'Log Bids', icon: 'fa-inbox' };
           if (item.status === 'Recommended for Award') return { fn: 'stageAward', label: 'Issue NOA', icon: 'fa-file-signature' };
           if (item.status === 'Under Evaluation') return { wait: 'Awaiting BAC' };
@@ -6377,6 +6447,8 @@
         this.closeRowMenu();
         if (wasOpenFor === id) return;                       // second click on the same button closes it
         const items = [['openDocuments', 'fa-paperclip', 'Documents', '']];
+        if (this.canRecordGoodsNtp(it)) items.push(['recordGoodsNtp', 'fa-file-circle-check', 'Record NTP', '']);
+        if (this.canShowCorrect(it)) items.push(['correctEntry', 'fa-eraser', 'Correct entry', '']);
         if (this.canShowEdit(it)) items.push(['editProcurement', 'fa-pen', 'Edit record', '']);
         if (this.canShowArchive(it)) items.push(['archiveProcurement', 'fa-box-archive', 'Archive', 'text-red-700']);
         const menu = document.createElement('div');
@@ -6407,6 +6479,15 @@
         }
       }
 
+      // Display rules only - the server makes the real decision.
+      canRecordGoodsNtp(it) {
+        return this.roleKey === 'secretariat' && !it.demo && it.status === 'Awarded' && it.category === 'Goods' && !!it.contractNo && !it.goodsNtp;
+      }
+      canShowCorrect(it) {
+        if (it.demo) return false;
+        return (this.roleKey === 'secretariat' && it.status !== 'Pre-Procurement') || (this.roleKey === 'member' && !!it.resolution);
+      }
+
       closeRowMenu() {
         const m = document.getElementById('row-menu');
         if (m) m.remove();
@@ -6421,6 +6502,7 @@
       }
 
       async openProjectDetails(id, reason) {
+        if (!this.findItem(id)) await this._registryLoading;          // clicked while the records are still loading
         const it = this.findItem(id);
         if (!it) { this.showToast('Project ' + id + ' is not in the loaded records. Reload the page and try again.', 'error'); return; }
         const field = (label, value) => `<div class="min-w-0"><div class="text-[10px] font-bold uppercase tracking-wider text-gray-500">${label}</div><div class="text-xs text-gray-900 break-words mt-0.5">${value || '<span class="text-gray-400">Not recorded</span>'}</div></div>`;
@@ -6454,6 +6536,8 @@
         const im = wf.implementation, implType = wf.procurement.implementationType;
         const implLabel = implType === 'PO' ? 'Purchase Order' : 'Notice to Proceed';
         const poContract = !!(im && im.servesAsContract);
+        const isGoods = it.category === 'Goods', gn = wf.goodsNtp, eb = wf.earlierBiddings || { notices: [], failures: [] };
+        const canNtp = this.canRecordGoodsNtp(it) && !gn;
         const canPg = this.roleKey === 'secretariat' && wf.procurement.status === 'Awarded';
         const bidTable = bids.length ? `<div class="mt-1.5 border border-gray-200 rounded-lg overflow-hidden"><table class="w-full text-[11px]">
             <thead class="bg-gray-50 text-gray-500 text-[10px] uppercase tracking-wider"><tr><th class="px-2 py-1 text-left">Rank</th><th class="px-2 py-1 text-left">Bidder</th><th class="px-2 py-1 text-right">Bid amount</th></tr></thead>
@@ -6462,25 +6546,84 @@
         box.innerHTML = `<div class="border-t border-gray-100 pt-3 mt-1">
           <div class="text-[10px] font-bold uppercase tracking-wider text-gray-500 mb-2">Recorded steps</div>
           ${step(true, 'Purchase request encoded', '')}
+          ${eb.notices.length ? step(true, eb.failures.length ? 'Earlier bidding failed; posted again' : 'Earlier notice' + (eb.notices.length > 1 ? 's' : ''),
+            `<div class="text-[11px] mt-0.5 space-y-0.5">${eb.notices.map(x => `<div>${esc(x.noticeType)} ${esc(x.philgepsRef || '')}, ${esc(x.publishedDate || '')} to ${esc(x.deadline || '')}</div>`).join('')}${eb.failures.map(x => kv('Failure declared', esc(x.resolutionNo) + (x.date ? ', ' + esc(x.date) : ''))).join('')}</div>`) : ''}
           ${step(!!n, n ? 'Notice posted (' + esc(n.noticeType) + ')' : 'Notice not yet posted',
             n ? `<div class="text-[11px] mt-0.5 space-y-0.5">${kv('PhilGEPS reference', esc(n.philgepsRef))}${kv('Published', esc(n.publishedDate))}${kv('Bid deadline', esc(n.deadline))}</div>` : '')}
           ${step(bids.length > 0, bids.length ? bids.length + ' bid' + (bids.length > 1 ? 's' : '') + ' recorded' : 'No bids recorded', bidTable)}
           ${step(!!rs, rs ? 'BAC resolution' : 'No BAC resolution yet',
             rs ? `<div class="text-[11px] mt-0.5 space-y-0.5">${kv('Resolution no.', esc(rs.resolutionNo))}${kv('Basis', esc(rs.basis))}${kv('Date', esc(rs.date))}${kv('Post-qualification', rs.postQualificationDone ? 'Done' : 'Not recorded')}</div>` : '')}
           ${step(!!aw, aw ? 'Notice of Award' : 'No Notice of Award yet',
-            aw ? `<div class="text-[11px] mt-0.5 space-y-0.5">${kv('NOA no.', esc(aw.noaNo))}${kv('Awardee', esc(aw.supplier))}${kv('Award date', esc(aw.awardDate))}${kv('Awarded amount', '<span class="font-mono">' + esc(peso(aw.amount)) + '</span>')}${saving != null ? kv('Below the ABC by', '<span class="font-mono">' + esc(peso(saving)) + '</span>') : ''}${kv('Posted on PhilGEPS', aw.philgepsPostedDate ? esc(aw.philgepsPostedDate) : '<span class="text-amber-700">Not recorded</span>' + (canPg ? ` <button type="button" onclick="window.workspaceManager.recordPhilgepsAward('${esc(id)}')" class="ml-1 underline text-[#A60E0D] font-bold cursor-pointer">Record</button>` : ''))}</div>` : '')}
+            aw ? `<div class="text-[11px] mt-0.5 space-y-0.5">${kv('NOA no.', esc(aw.noaNo))}${kv('Awardee', esc(aw.supplier))}${kv('Award date', esc(aw.awardDate))}${kv(aw.lots && aw.lots.length ? 'Awarded amount (' + aw.lots.length + ' lots)' : 'Awarded amount', '<span class="font-mono">' + esc(peso(aw.amount)) + '</span>')}${(aw.lots || []).map((x, i) => `<div class="pl-3 text-gray-600">Lot ${esc(x.lotNo || i + 1)}: ${esc(x.supplier)}, <span class="font-mono">${esc(peso(x.amount))}</span></div>`).join('')}${saving != null ? kv('Below the ABC by', '<span class="font-mono">' + esc(peso(saving)) + '</span>') : ''}${kv('Posted on PhilGEPS', aw.philgepsPostedDate ? esc(aw.philgepsPostedDate) : '<span class="text-amber-700">Not recorded</span>' + (canPg ? ` <button type="button" onclick="window.workspaceManager.recordPhilgepsAward('${esc(id)}')" class="ml-1 underline text-[#A60E0D] font-bold cursor-pointer">Record</button>` : ''))}</div>` : '')}
           ${step(!!(aw && aw.contractNo), aw && aw.contractNo ? (poContract ? 'Contract: the Purchase Order serves as the contract' : 'Contract recorded') : 'No contract recorded',
             aw && aw.contractNo ? `<div class="text-[11px] mt-0.5 space-y-0.5">${kv(poContract ? 'Purchase Order no.' : 'Contract no.', esc(aw.contractNo))}${kv(poContract ? 'Purchase Order date' : 'Contract date', esc(aw.contractDate))}</div>` : '')}
           ${implType && !poContract ? step(!!im, im ? implLabel + ' issued' : 'No ' + implLabel + ' yet',
             im ? `<div class="text-[11px] mt-0.5 space-y-0.5">${kv(implLabel + ' no.', esc(im.docNo))}${kv('Date', esc(im.docDate))}</div>`
                : `<div class="text-[11px] mt-0.5 text-gray-400">${implType === 'NTP' ? 'Issued after the contract; starts the implementation period.' : 'Issued after the contract, unless the Purchase Order serves as the contract.'}</div>`) : ''}
+          ${isGoods && aw ? step(!!gn, gn ? 'Notice to Proceed issued' : 'No Notice to Proceed yet',
+            gn ? `<div class="text-[11px] mt-0.5 space-y-0.5">${kv('Notice to Proceed no.', esc(gn.docNo))}${kv('Date', esc(gn.docDate))}</div>`
+               : canNtp ? `<button type="button" onclick="window.workspaceManager.recordGoodsNtp('${esc(id)}')" class="text-[11px] underline text-[#A60E0D] font-bold cursor-pointer">Record</button>` : '') : ''}
           ${implType ? step(!!(im && im.deliveryDate), implType === 'PO' ? (im && im.deliveryDate ? 'Delivered' : 'Not yet delivered') : (im && im.deliveryDate ? 'Completed' : 'Not yet completed'),
             im && im.deliveryDate ? `<div class="text-[11px] mt-0.5 space-y-0.5">${kv('Date', esc(im.deliveryDate))}</div>` : '') : ''}
           ${implType ? step(!!(im && im.acceptedDate), im && im.acceptedDate ? 'Inspected and accepted' : 'Inspection and acceptance not yet recorded',
             im && im.acceptedDate ? `<div class="text-[11px] mt-0.5 space-y-0.5">${kv('Date', esc(im.acceptedDate))}</div>` : '') : ''}
+          ${this.canShowCorrect(it) ? `<button type="button" onclick="window.workspaceManager.correctEntry('${esc(id)}')" class="text-[11px] font-bold px-3 py-1.5 rounded-lg border border-gray-300 text-gray-700 hover:bg-gray-50 cursor-pointer"><i class="fa-solid fa-eraser mr-1"></i>Correct entry</button>` : ''}
         </div>`;
       }
 
+      /* ===== Notice to Proceed of goods ===== */
+      async recordGoodsNtp(id) {
+        const wf = await this.loadWorkflow(id); if (!wf) return;
+        this.openModal({
+          title: 'Record Notice to Proceed', subtitle: wf.procurement.id + ' • ' + wf.procurement.title, confirmText: 'Save Notice to Proceed',
+          body: `${this.wfInput('m-ntp-no', 'Notice to Proceed no.', 'data-field="docNo" maxlength="50" placeholder="e.g. NTP-2026-014"', 'font-mono')}
+            ${this.wfInput('m-ntp-date', 'Notice to Proceed date', `type="date" data-field="docDate" value="${todayISO()}" max="${todayISO()}"`)}
+            <p class="text-[11px] text-gray-500">On or after the ${wf.award && wf.award.contractDate ? 'contract / Purchase Order date (' + esc(wf.award.contractDate) + ')' : 'contract / Purchase Order date'}.</p>`,
+          onConfirm: () => {
+            const payload = { docNo: document.getElementById('m-ntp-no').value.trim(), docDate: document.getElementById('m-ntp-date').value };
+            if (!payload.docNo || !payload.docDate) return this.modalError('Enter the Notice to Proceed number and date.');
+            this.submitWorkflowStep(id, 'goods-ntp', payload, 'Saving...', 'Save Notice to Proceed');
+            return false;
+          }
+        });
+      }
+
+      /* ===== Correct a saved entry (backend/corrections_api.py) ===== */
+      async correctEntry(id) {
+        let data = {}, res;
+        try {
+          res = await fetch('/api/procurements/' + encodeURIComponent(id) + '/corrections', { credentials: 'same-origin' });
+          data = await res.json().catch(() => ({}));
+        } catch (error) { data = { message: 'Connection problem. The saved entries were not loaded.' }; }
+        if (res && res.status === 401) { this.handleSessionExpired('Your session expired. Please sign in again.'); return; }
+        if (!res || !res.ok || data.status !== 'success') { this.showToast(data.message || 'Could not load the saved entries.', 'error'); return; }
+        if (!data.entries.length) { this.showToast('This project has no saved entry that you can correct.', 'info'); return; }
+        const groups = [];
+        data.entries.forEach(e => { let g = groups.find(x => x.name === e.group); if (!g) groups.push(g = { name: e.group, list: [] }); g.list.push(e); });
+        const input = (e, i) => this.wfInput('ce-' + i, esc(e.label), `data-field="${esc(e.key)}" value="${esc(e.value || '')}" `
+          + (e.type === 'date' ? 'type="date"' : e.type === 'money' ? 'inputmode="decimal"' : 'maxlength="50"'), e.type === 'date' ? '' : 'font-mono');
+        const it = this.findItem(id);
+        this.openModal({
+          wide: true, title: 'Correct entry', subtitle: id + (it ? ' • ' + it.title : ''), confirmText: 'Save correction',
+          body: `<p class="text-[11px] text-gray-600">Change only what is wrong. The old value, the new value and your reason are kept in the activity log.</p>
+            <div class="space-y-4 max-h-[45vh] overflow-y-auto thin-scroll pr-1">${groups.map(g => `<fieldset><legend class="text-xs font-bold text-gray-800 mb-2">${esc(g.name)}</legend>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">${g.list.map(e => input(e, data.entries.indexOf(e))).join('')}</div></fieldset>`).join('')}</div>
+            <label class="block"><span class="text-[11px] font-bold uppercase tracking-wider text-gray-600">Reason for the correction (required)</span>
+              <textarea id="ce-reason" data-field="reason" rows="2" maxlength="500" placeholder="e.g. Typing error: the signed bid form shows 445,000.00" class="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 bg-gray-50 text-xs focus:outline-none focus:border-[#A60E0D]"></textarea></label>`,
+          onConfirm: () => {
+            const changes = {};
+            data.entries.forEach((e, i) => {
+              const now = document.getElementById('ce-' + i).value.trim(), was = e.value || '';
+              if (e.type === 'money' ? parseAmount(now) !== parseAmount(was) : now !== was) changes[e.key] = { from: e.value, to: now };
+            });
+            const reason = document.getElementById('ce-reason').value.trim();
+            if (!Object.keys(changes).length) return this.modalError('Change at least one entry.');
+            if (reason.length < 10) return this.modalError('Write the reason for the correction (at least 10 characters).');
+            this.submitWorkflowStep(id, 'corrections', { reason, changes }, 'Saving...', 'Save correction');
+            return false;
+          }
+        });
+      }
 
       /* ===== Documents (backend/documents_api.py) ===== */
       fmtBytes(n) { return n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB'; }
@@ -6689,7 +6832,7 @@
           if (!res.ok || d.status !== 'success') return;
           const fill = (id, list, first) => { const e = document.getElementById(id); if (!e) return; const keep = e.value;
             e.innerHTML = `<option value="">${first}</option>` + list.map(x => `<option value="${esc(x)}">${esc(x)}</option>`).join(''); e.value = keep; };
-          fill('rf-year', d.years, 'All years'); fill('rf-mode', d.modes, 'All modes'); fill('rf-category', d.categories, 'All'); fill('rf-status', d.statuses, 'All');
+          fill('rf-year', d.years, 'All years'); fill('gppb-year', d.years, 'Active fiscal year'); fill('rf-mode', d.modes, 'All modes'); fill('rf-category', d.categories, 'All'); fill('rf-status', d.statuses, 'All');
           const dl = document.getElementById('rf-supplier-list');
           if (dl) dl.innerHTML = d.suppliers.map(x => `<option value="${esc(x)}"></option>`).join('');
         } catch (e) { /* filters stay at "All" */ }
@@ -6819,8 +6962,58 @@
         box.querySelectorAll('button[data-sup]').forEach(bt => bt.addEventListener('click', () => this.openSupplierProfile(Number(bt.dataset.sup))));
       }
 
+      /* ===== Award documents per project: NOA, Contract / PO, NTP (backend/document_checklist.py) ===== */
+      async loadDocChecklist() {
+        const body = document.getElementById('dash-docs-body');
+        const year = document.getElementById('dash-year').value;
+        const req = (this._docListRequest = (this._docListRequest || 0) + 1);
+        try {
+          const res = await fetch('/api/document-checklist' + (year ? '?year=' + encodeURIComponent(year) : ''), { credentials: 'same-origin' });
+          const data = await res.json().catch(() => ({}));
+          if (req !== this._docListRequest || res.status === 401) return;
+          if (!res.ok || data.status !== 'success') throw new Error(data.message || 'HTTP ' + res.status);
+          this._docList = data;
+          this.renderDocChecklist();
+        } catch (error) {
+          if (req !== this._docListRequest) return;
+          console.error('Award documents not loaded:', error);
+          this._docList = null;
+          document.getElementById('dash-docs-summary').textContent = '';
+          document.getElementById('pager-dashdocs').classList.add('hidden');
+          body.innerHTML = '<tr><td colspan="5" class="px-4 py-6 text-center text-gray-500">The list could not be loaded. Press the reload button at the top of the dashboard to try again.</td></tr>';
+        }
+      }
+
+      renderDocChecklist() {
+        const d = this._docList; if (!d) return;
+        const show = document.getElementById('dash-docs-show').value;
+        const term = (document.getElementById('dash-docs-search').value || '').toLowerCase().trim();
+        const s = d.summary, miss = s.missing;
+        document.getElementById('dash-docs-summary').innerHTML = `<b>${s.complete} of ${s.projects}</b> project${s.projects === 1 ? '' : 's'} complete. Missing: <b>${miss.noa}</b> Notice of Award, <b>${miss.contract}</b> Contract / PO, <b>${miss.ntp}</b> Notice to Proceed.`
+          + (d.goodsNtpInstalled ? '' : '<div class="mt-2 text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">Recording a Notice to Proceed for goods is not installed yet. The administrator has to run <code>python backend/migrate_goods_ntp.py</code> once.</div>');
+        const list = d.items.filter(i => (!show || (show === 'missing' ? i.missing.length : show === 'complete' ? !i.missing.length : i.missing.includes(show)))
+          && (!term || [i.id, i.title, i.supplier].join(' ').toLowerCase().includes(term)));
+        const cell = doc => doc.onRecord
+          ? `<div class="text-emerald-700 font-semibold"><i class="fa-solid fa-circle-check mr-1"></i>On record</div>
+             <div class="text-[11px] text-gray-600 break-words">${doc.no ? esc(doc.no) + (doc.date ? '<br>' + esc(fmtD(doc.date)) : '') : 'File uploaded, number not recorded'}</div>${doc.no && doc.file ? '<div class="text-[11px] text-gray-500">File uploaded</div>' : ''}`
+          : '<span class="inline-block whitespace-nowrap text-[11px] font-bold px-2 py-0.5 rounded border bg-red-50 text-red-700 border-red-200"><i class="fa-solid fa-circle-xmark mr-1"></i>Missing</span>';
+        document.getElementById('dash-docs-body').innerHTML = list.length ? this.pageRows('dashdocs', list).map(i => `
+          <tr data-doc-row="${esc(i.id)}" onclick="window.workspaceManager.rowClick(event, '${esc(i.id)}')" class="hover:bg-gray-50 cursor-pointer">
+            <td class="px-4 py-3 align-top min-w-[240px]"><button type="button" onclick="window.workspaceManager.openProjectDetails('${esc(i.id)}')" class="font-mono text-[#A60E0D] font-bold hover:underline cursor-pointer">${esc(i.id)}</button><div class="text-gray-900 leading-snug">${esc(i.title)}</div><div class="text-[10px] text-gray-500 mt-0.5">${esc(i.category)} • ${esc(i.year || '')} • ${esc(i.status)}</div></td>
+            <td class="px-4 py-3 align-top text-gray-700 min-w-[140px]">${esc(i.supplier) || '<span class="text-gray-400">Not yet awarded</span>'}</td>
+            <td class="px-4 py-3 align-top">${cell(i.docs.noa)}</td><td class="px-4 py-3 align-top">${cell(i.docs.contract)}</td><td class="px-4 py-3 align-top">${cell(i.docs.ntp)}</td></tr>`).join('')
+          : `<tr><td colspan="5" class="px-4 py-8 text-center text-gray-500">${d.items.length ? 'No project matches this filter or search.' : 'No project is awarded or recommended for award in this year.'}</td></tr>`;
+        this.renderPager('dashdocs', list.length, 'projects');
+      }
+
+      exportDocChecklist() {
+        const v = i => document.getElementById(i).value;
+        this.downloadReport('/api/reports/document-checklist.xlsx', { year: v('dash-year'), show: v('dash-docs-show'), q: v('dash-docs-search').trim() });
+      }
+
       async loadDashboard() {
         if (!this.roleKey || this.roleKey === 'public') return;
+        this.loadDocChecklist();
         const req = (this._dashRequest = (this._dashRequest || 0) + 1);
         try {
           const yearSel = document.getElementById('dash-year');
@@ -6928,14 +7121,13 @@
             <div class="text-[10px] text-gray-500">${esc(item.note)}</div>
             <div class="mt-1.5 h-1.5 bg-gray-100 rounded-full overflow-hidden"><div class="h-full ${ok ? 'bg-emerald-600' : 'bg-amber-500'} rounded-full" style="width:${done / item.total * 100}%"></div></div>
             ${ok ? '<div class="mt-1 text-[11px] text-emerald-700"><i class="fa-solid fa-circle-check mr-1"></i>Complete</div>'
-              : `<ul class="mt-1.5 space-y-0.5">${item.missing.slice(0, 5).map(m => `<li class="text-[11px] text-gray-700 truncate" title="${esc(m.title)}"><span class="font-mono font-semibold text-[#A60E0D] mr-1">${esc(m.id)}</span>${esc(m.title)}</li>`).join('')}${item.missing.length > 5 ? `<li class="text-[10px] text-gray-400">+${item.missing.length - 5} more</li>` : ''}</ul>`}
+              : `<ul class="mt-1.5 space-y-0.5 max-h-52 overflow-y-auto thin-scroll">${item.missing.map(m => `<li><button type="button" onclick="window.workspaceManager.openProjectDetails('${esc(m.id)}')" class="block w-full text-left text-[11px] text-gray-700 truncate hover:underline cursor-pointer" title="${esc(m.title)}"><span class="font-mono font-semibold text-[#A60E0D] mr-1">${esc(m.id)}</span>${esc(m.title)}</button></li>`).join('')}</ul>`}
           </div>`;
         };
-        el('dash-health').innerHTML = gap('Contracts recorded', h.contracts)
-          + gap('PhilGEPS reference numbers', h.philgeps)
+        el('dash-health').innerHTML = gap('PhilGEPS reference numbers', h.philgeps)
           + (h.documents === undefined || h.documentsList === null
-              ? '<div><div class="text-xs font-bold text-gray-800">Award documents on file</div><div class="text-[11px] text-gray-400">Document management is not installed yet.</div></div>'
-              : gap('Award documents on file', h.documentsList));
+              ? '<div><div class="text-xs font-bold text-gray-800">Uploaded award files</div><div class="text-[11px] text-gray-400">Document management is not installed yet.</div></div>'
+              : gap('Uploaded award files', h.documentsList));
 
         el('dash-closing').innerHTML = t.closingSoon.length ? t.closingSoon.map(c => `
           <li class="text-[11px] flex justify-between gap-2 border-b border-gray-100 pb-1.5"><span class="min-w-0"><span class="font-mono font-bold text-[#A60E0D] mr-1">${esc(c.id)}</span>${esc(c.title)}</span>
@@ -7033,12 +7225,13 @@
 
       async postNotice(id) {
         const wf = await this.loadWorkflow(id); if (!wf) return;
-        const p = wf.procurement;
+        const p = wf.procurement, again = p.status === 'Failed Bidding';
         this.openModal({
-          title: 'Post Invitation to Bid / Request for Quotation',
+          title: again ? 'Post Again After the Failed Bidding' : 'Post Invitation to Bid / Request for Quotation',
           subtitle: p.id + ' • ' + p.title,
           confirmText: 'Post Notice',
           body: `
+            ${again ? `<p class="text-[11px] bg-amber-50 border border-amber-200 text-amber-900 rounded-lg px-3 py-2">This starts a new bidding for the same project. Use the new PhilGEPS reference number. The failed bidding${wf.notice ? ' (' + esc(wf.notice.philgepsRef || wf.notice.noticeType) + ', closed ' + esc(wf.notice.deadline || '') + ')' : ''} stays in the project's history.</p>` : ''}
             <label class="block"><span class="text-[11px] font-bold uppercase tracking-wider text-gray-600">Notice type</span>
               <select id="m-type" data-field="noticeType" class="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 bg-gray-50 focus:outline-none focus:border-[#A60E0D]">
                 <option value="ITB" ${p.defaultNoticeType === 'ITB' ? 'selected' : ''}>Invitation to Bid (ITB)</option>
@@ -7561,9 +7754,9 @@
         const term = (document.getElementById('sup-search').value || '').toLowerCase().trim();
         const list = (d.suppliers || []).filter(s => !term || [s.name, s.tin, s.philgepsRegNo, s.address, (s.representatives || []).map(r => r.name).join(' ')].join(' ').toLowerCase().includes(term));
         document.getElementById('sup-body').innerHTML = list.length ? list.map(s => `
-          <tr class="hover:bg-gray-50"><td class="px-4 py-3 align-top min-w-[200px]"><div class="font-medium text-gray-900">${esc(s.name)}</div><div class="text-[10px] text-gray-400">${s.dataSource === 'sample' ? 'Sample record' : s.dataSource === 'public' ? 'From PhilGEPS public records' : 'Registered by the City'}</div>
+          <tr class="hover:bg-gray-50"><td class="px-4 py-3 align-top min-w-[200px]"><div class="font-medium text-gray-900">${esc(s.name)}</div><div class="text-[10px] text-gray-400">${(s.sources || [s.dataSource]).map(x => x === 'sample' ? 'Sample record' : x === 'public' ? 'PhilGEPS public records' : 'Registered by the City').join(' + ')}</div>
               ${s.duplicateInSource ? '<div class="mt-1"><span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-red-50 text-red-700 border border-red-200">Repeated record</span></div>' : ''}
-              ${(s.sameBusinessAs || []).some(t => t.dataSource !== s.dataSource) ? `<div class="mt-1"><span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200">Same name as a ${s.dataSource === 'sample' ? 'City-registered' : 'sample'} record</span></div>` : ''}</td>
+              ${(s.sameBusinessAs || []).some(t => (t.dataSource === 'sample') !== (s.dataSource === 'sample')) ? `<div class="mt-1"><span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200">Same name as a ${s.dataSource === 'sample' ? 'City-registered' : 'sample'} record</span></div>` : ''}</td>
             <td class="px-4 py-3 align-top text-[11px]">${esc([s.address, s.city, s.province].filter(Boolean).join(', ')) || '—'}</td>
             <td class="px-4 py-3 align-top font-mono whitespace-nowrap">${esc(s.tin || '—')}</td>
             <td class="px-4 py-3 align-top font-mono whitespace-nowrap">${esc(s.philgepsRegNo || '—')}</td>
@@ -7677,7 +7870,8 @@
       downloadGppbPmr() {
         const asOf = (document.getElementById('gppb-asof') || {}).value || todayISO();
         const a = document.createElement('a');
-        a.href = '/api/reports/pmr-gppb.xlsx?asOf=' + encodeURIComponent(asOf);
+        const fy = document.getElementById('gppb-year').value;
+        a.href = '/api/reports/pmr-gppb.xlsx?asOf=' + encodeURIComponent(asOf) + (fy ? '&fy=' + encodeURIComponent(fy) : '');
         document.body.appendChild(a); a.click(); a.remove();
       }
 
@@ -7762,7 +7956,7 @@
       }
 
       bindPagers() {
-        const render = { opps: () => this.renderPublic(), awards: () => this.renderPublic(), suppliers: () => this.renderSupplierLookup(),
+        const render = { opps: () => this.renderPublic(), past: () => this.renderPublic(), dashdocs: () => this.renderDocChecklist(), awards: () => this.renderPublic(), suppliers: () => this.renderSupplierLookup(),
           docs: () => this.renderPublicDocuments(), query: () => this.renderQueryRows() };
         const show = (key, label) => {
           render[key]();
@@ -7794,15 +7988,24 @@
         const aTerm = (document.getElementById('pub-award-search').value || '').toLowerCase().trim();
 
         const pub = this.publicView();                  // public records only, never the internal registry
-        const opps = pub.filter(r => r.status === 'Posted (ITB/RFQ)' && (!oTerm || [r.id, r.title, r.unit, r.philgeps].join(' ').toLowerCase().includes(oTerm)));
-        document.getElementById('pub-opps-body').innerHTML = opps.length ? this.pageRows('opps', opps).map(r => `
+        const posted = (open, term) => pub.filter(r => r.status === 'Posted (ITB/RFQ)' && !!r.open === open
+          && (!term || [r.id, r.title, r.unit, r.philgeps].join(' ').toLowerCase().includes(term)));
+        const noticeRow = r => `
           <tr class="hover:bg-gray-50 transition">
             <td class="px-4 py-3 align-top whitespace-nowrap"><div class="font-mono text-[#A60E0D] font-bold">${esc(r.id)}</div><div class="text-[10px] text-gray-400 font-mono">${esc(r.noticeType || 'ITB')} • PhilGEPS ${esc(r.philgeps || '—')}</div>${r.demo ? '<div class="mt-1"><span class="demo-pill">Unsaved demo</span></div>' : ''}</td>
             <td class="px-4 py-3 align-top min-w-[220px]"><div class="font-medium text-gray-900">${esc(r.title)}</div><div class="text-[10px] text-gray-400">${esc(r.mode)}</div></td>
             <td class="px-4 py-3 align-top text-gray-500">${esc(r.unit)}</td>
             <td class="px-4 py-3 align-top font-mono text-gray-900 text-right whitespace-nowrap">${esc(peso(r.abc))}</td>
             <td class="px-4 py-3 align-top text-gray-700 whitespace-nowrap">${esc(fmtD(r.deadline))}</td>
-          </tr>`).join('') : `<tr><td colspan="5" class="px-4 py-8 text-center text-gray-400">No open opportunities match your search.</td></tr>`;
+          </tr>`;
+        const none = text => `<tr><td colspan="5" class="px-4 py-8 text-center text-gray-500">${text}</td></tr>`;
+        const byDeadline = way => (a, b) => way * String(a.deadline || '').localeCompare(String(b.deadline || ''));
+        const opps = posted(true, oTerm).sort(byDeadline(1));                 // closing soonest first
+        document.getElementById('pub-opps-body').innerHTML = opps.length ? this.pageRows('opps', opps).map(noticeRow).join('')
+          : none(oTerm ? 'No open bidding matches your search. Closed notices are under Past Notices.' : 'No bidding is open right now. Closed notices are under Past Notices.');
+        const past = posted(false, (document.getElementById('pub-past-search').value || '').toLowerCase().trim()).sort(byDeadline(-1));
+        document.getElementById('pub-past-body').innerHTML = past.length ? this.pageRows('past', past).map(noticeRow).join('') : none('No past notices match your search.');
+        this.renderPager('past', past.length, 'past notices');
         this.renderPager('opps', opps.length, 'opportunities');
 
         const awards = pub.filter(r => r.status === 'Awarded' && (!aTerm || [r.id, r.title, r.awardee, r.noa].join(' ').toLowerCase().includes(aTerm)));

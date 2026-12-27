@@ -62,6 +62,8 @@ LEFT JOIN bac_resolutions r
        ON r.resolution_id = (SELECT MAX(r2.resolution_id)
                                FROM bac_resolutions r2
                               WHERE r2.procurement_id = p.procurement_id)
+      -- after a re-posting, the failure of the earlier bidding is not the current resolution
+      AND (r.recommendation <> 'FAIL' OR p.status = 'Failed Bidding')
 LEFT JOIN award_notices a
        ON a.award_id = (SELECT MAX(a2.award_id)
                           FROM award_notices a2
@@ -163,7 +165,19 @@ def fetch_registry(conn):
         if getattr(exc, "errno", None) != 1146:
             raise
         impl = {}
+    # Notice to Proceed of goods projects (absent until migrate_goods_ntp.py is run).
+    try:
+        cur = conn.cursor(dictionary=True)
+        cur.execute("SELECT p.reference_no, t.ntp_no, t.ntp_date FROM goods_notices_to_proceed t "
+                    "JOIN procurements p ON p.procurement_id = t.procurement_id")
+        ntp = {r["reference_no"]: {"docNo": r["ntp_no"], "docDate": _iso_date(r["ntp_date"])} for r in cur.fetchall()}
+        cur.close()
+    except Exception as exc:
+        if getattr(exc, "errno", None) != 1146:
+            raise
+        ntp = {}
     for item in items:
+        item["goodsNtp"] = ntp.get(item["id"])
         im = impl.get(item["id"])
         if im is not None:
             # For goods a PO can serve as the contract (saved under the same number and date; see workflow_api.py).
