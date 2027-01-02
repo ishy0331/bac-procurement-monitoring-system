@@ -512,6 +512,7 @@
                 <tbody class="divide-y divide-gray-200" id="ledger-table-body"></tbody>
               </table>
             </div>
+            <div id="pager-registry" class="hidden border-t border-gray-200 bg-gray-50 px-4 py-3"></div>
           </div>
         </section>
 
@@ -939,7 +940,7 @@
               <p class="text-xs text-gray-500 mt-1">Suppliers registered with the City. A bid typed with a registered name links to this record. TINs are stored encrypted when a field key is configured, and BAC Members see them masked.</p>
             </div>
             <div class="flex items-center gap-2">
-              <input id="sup-search" oninput="window.workspaceManager.renderSuppliers()" placeholder="Search name, TIN or representative" class="border border-gray-300 rounded-lg px-3 py-1.5 bg-white text-xs w-56" />
+              <input id="sup-search" oninput="window.workspaceManager.pageState('supreg').page = 1; window.workspaceManager.renderSuppliers()" placeholder="Search name, TIN or representative" class="border border-gray-300 rounded-lg px-3 py-1.5 bg-white text-xs w-56" />
               <button type="button" data-show-for="secretariat" onclick="window.workspaceManager.openSupplierForm()" class="bg-[#A60E0D] hover:bg-[#8a0b0a] text-[#F2E503] px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer"><i class="fa-solid fa-plus mr-1"></i>Register supplier</button>
             </div>
           </div>
@@ -955,6 +956,7 @@
                 <tbody id="sup-body" class="divide-y divide-gray-200"></tbody>
               </table>
             </div>
+            <div id="pager-supreg" class="hidden border-t border-gray-200 bg-gray-50 px-4 py-3"></div>
           </div>
         </section>
 
@@ -2828,8 +2830,8 @@
           f.addEventListener('change', () => this.updateSchemaChecks());
         });
 
-        document.getElementById('registry-search').addEventListener('input', () => this.renderRegistry());
-        document.getElementById('registry-status').addEventListener('change', () => this.renderRegistry());
+        document.getElementById('registry-search').addEventListener('input', () => { this.pageState('registry').page = 1; this.renderRegistryRows(); });
+        document.getElementById('registry-status').addEventListener('change', () => { this.pageState('registry').page = 1; this.renderRegistryRows(); });
         document.getElementById('pub-opp-search').addEventListener('input', () => { this.pageState('opps').page = 1; this.renderPublic(); });
         document.getElementById('pub-past-search').addEventListener('input', () => { this.pageState('past').page = 1; this.renderPublic(); });
         document.getElementById('dash-docs-search').addEventListener('input', () => { this.pageState('dashdocs').page = 1; this.renderDocChecklist(); });
@@ -3337,6 +3339,7 @@
       resetToLoginScreen() {
         this.role = null;
         this.roleKey = null;
+        this.pages = {};                                // the next user starts on page 1 of every list
         this.registry = [];                             // internal data does not stay in the page after sign-out
         this.archived = [];                             // archive stage: archived records are internal data too
         this._archivedState = 'idle';
@@ -5643,7 +5646,8 @@
                   return;
               }
 
-              this.registry.unshift(item);                      // newest record on top, where the user is looking
+              this.registry.unshift(item);                      // newest record on top of page 1
+              this.pageState('registry').page = 1;
               this.renderRegistry();
               this.renderPublic();
               this.renderSupplierLookup();
@@ -6407,7 +6411,7 @@
           return (!term || hay.includes(term)) && (!stage || r.status === stage);
         });
 
-        tbody.innerHTML = rows.length ? rows.map(r => {
+        tbody.innerHTML = rows.length ? this.pageRows('registry', rows).map(r => {
           const act = this.actionFor(r);
           let actHtml = '<span class="text-gray-300">—</span>';
           if (act && act.fn) {
@@ -6433,6 +6437,7 @@
           </tr>`;
         }).join('') : `<tr><td colspan="7" class="px-4 py-8 text-center text-gray-400">No registry items match the current filter.</td></tr>`;
 
+        this.renderPager('registry', rows.length, 'records');
         document.getElementById('registry-count').textContent = rows.length + ' of ' + this.registry.length + ' items';
       }
 
@@ -7753,7 +7758,12 @@
         }
         const term = (document.getElementById('sup-search').value || '').toLowerCase().trim();
         const list = (d.suppliers || []).filter(s => !term || [s.name, s.tin, s.philgepsRegNo, s.address, (s.representatives || []).map(r => r.name).join(' ')].join(' ').toLowerCase().includes(term));
-        document.getElementById('sup-body').innerHTML = list.length ? list.map(s => `
+        if (this._showSupplier) {                          // just registered: open the page that lists it
+          const at = list.findIndex(s => s.id === this._showSupplier.id || s.name === this._showSupplier.name);
+          if (at >= 0) this.pageState('supreg').page = Math.floor(at / this.pageState('supreg').size) + 1;
+          this._showSupplier = null;
+        }
+        document.getElementById('sup-body').innerHTML = list.length ? this.pageRows('supreg', list).map(s => `
           <tr class="hover:bg-gray-50"><td class="px-4 py-3 align-top min-w-[200px]"><div class="font-medium text-gray-900">${esc(s.name)}</div><div class="text-[10px] text-gray-400">${(s.sources || [s.dataSource]).map(x => x === 'sample' ? 'Sample record' : x === 'public' ? 'PhilGEPS public records' : 'Registered by the City').join(' + ')}</div>
               ${s.duplicateInSource ? '<div class="mt-1"><span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-red-50 text-red-700 border border-red-200">Repeated record</span></div>' : ''}
               ${(s.sameBusinessAs || []).some(t => (t.dataSource === 'sample') !== (s.dataSource === 'sample')) ? `<div class="mt-1"><span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200">Same name as a ${s.dataSource === 'sample' ? 'City-registered' : 'sample'} record</span></div>` : ''}</td>
@@ -7764,6 +7774,7 @@
             <td class="px-4 py-3 align-top text-right font-mono">${s.bids} / ${s.awards}<div class="text-[10px] text-gray-400 font-sans">${s.publicAwards ? s.publicAwards + ' public' : 'not public'}</div></td>
             <td class="px-4 py-3 align-top text-right whitespace-nowrap"><button type="button" onclick="window.workspaceManager.openSupplierProfile(${Number(s.id)})" class="px-2 py-1 mr-1 rounded border border-[#A60E0D] text-[#A60E0D] text-[10px] font-bold hover:bg-red-50 cursor-pointer"><i class="fa-solid fa-id-card mr-1"></i>Profile</button>${d.canEdit && s.editable ? `<button type="button" onclick="window.workspaceManager.openSupplierForm(${s.id})" class="px-2 py-1 rounded border border-gray-300 text-[10px] font-bold text-gray-700 hover:bg-gray-50 cursor-pointer">Edit</button>` : '<span class="text-gray-300">—</span>'}</td></tr>`).join('')
           : '<tr><td colspan="7" class="px-4 py-8 text-center text-gray-400">No suppliers found.</td></tr>';
+        this.renderPager('supreg', list.length, 'suppliers');
       }
 
       openSupplierForm(id, confirmSimilar) {
@@ -7807,7 +7818,7 @@
         this.setModalBusy(false, id ? 'Save changes' : 'Register');
         const data = res.data || {};
         if (res.status === 401) { this._modalBusy = false; this.closeModal(); this.handleSessionExpired(data.message || 'Your session expired. Please sign in again.'); return; }
-        if (res.ok && data.status === 'success') { this.closeModal(); this.showToast(data.message || 'Saved.', 'ok'); this.loadSuppliers(); this.renderSupplierLookup && this.renderSupplierLookup(); return; }
+        if (res.ok && data.status === 'success') { this.closeModal(); this.showToast(data.message || 'Saved.', 'ok'); if (!id) this._showSupplier = data.supplier || null; this.loadSuppliers(); this.renderSupplierLookup && this.renderSupplierLookup(); return; }
         if (res.status === 409 && data.code === 'similar_supplier') {
           if (window.confirm(data.message + '\n\nPress OK if this is a different business, and register it anyway.')) this.saveSupplier(id, Object.assign({}, payload, { confirmSimilar: true }));
           return;
@@ -7919,7 +7930,7 @@
         if (onClose) onClose();
       }
 
-      /* ===== Pagination (public portal lists and quick-question results) ===== */
+      /* ===== Pagination (public portal, procurement registry, suppliers, quick-question results) ===== */
       pageState(key) { return this.pages[key] || (this.pages[key] = { page: 1, size: 10 }); }
 
       // The rows of the current page. A page past the end (fewer results than before) becomes the last page.
@@ -7957,7 +7968,7 @@
 
       bindPagers() {
         const render = { opps: () => this.renderPublic(), past: () => this.renderPublic(), dashdocs: () => this.renderDocChecklist(), awards: () => this.renderPublic(), suppliers: () => this.renderSupplierLookup(),
-          docs: () => this.renderPublicDocuments(), query: () => this.renderQueryRows() };
+          docs: () => this.renderPublicDocuments(), query: () => this.renderQueryRows(), registry: () => this.renderRegistryRows(), supreg: () => this.renderSuppliers() };
         const show = (key, label) => {
           render[key]();
           const box = document.getElementById('pager-' + key), list = box.parentElement;
